@@ -96,6 +96,10 @@ The web UI includes a Queue tab with live status polling, history filters, queue
 
 Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The queue runs up to two jobs concurrently by default. Records are stored at `/data/config/jobs.json`; queued and interrupted jobs are recovered after a container restart. The default history limit is 500 records.
 
+## Platform Registry and Source Metadata
+
+Platform identification is centralized in `src/platform-registry.js` instead of being duplicated across server code. The registry currently includes RedNote (`xhs`), X (`x`) and Douyin (`douyin`); matching supports each registered domain and its subdomains, while unknown hosts remain `unknown`. A shared metadata normalizer provides stable platform ID, source URL, title, description, post ID, media type and author fields. This is an extension foundation, not a claim that unintegrated platforms can already be downloaded.
+
 ## Personal Media Library
 
 The web UI includes a Library tab for browsing media already stored on the server. It scans the configured download directory and the external Douyin output directory without moving or copying files.
