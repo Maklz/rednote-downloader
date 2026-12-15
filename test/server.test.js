@@ -135,13 +135,19 @@ test('config writes persist to disk and return a masked public snapshot', async 
 });
 
 test('agent integration endpoints are no longer exposed', async (t) => {
-  const { origin } = await createTestApp(t);
+  const { origin } = await createTestApp(t, {
+    adminToken: 'test-admin-token',
+  });
 
   const template = await requestJson(`${origin}/api/openclaw/template`);
   assert.equal(template.response.status, 404);
   assert.equal(template.json.ok, false);
 
-  const diagnostics = await requestJson(`${origin}/api/diagnostics`);
+  const diagnostics = await requestJson(`${origin}/api/diagnostics`, {
+    headers: {
+      'X-Admin-Token': 'test-admin-token',
+    },
+  });
   assert.equal(diagnostics.response.status, 200);
   assert.equal(diagnostics.json.diagnostics.openclaw, undefined);
   assert.equal(diagnostics.json.diagnostics.hermes, undefined);
