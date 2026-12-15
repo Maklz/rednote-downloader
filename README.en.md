@@ -121,6 +121,7 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
   administrator of the channel.
 - `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, and `/api/diagnostics` reject access. The UI prompts for the token and stores it only for the current browser session.
 - `RESOLVE_REQUEST_CONCURRENCY`: optional maximum number of simultaneous `/api/resolve` requests, default `4`; excess requests receive HTTP `429` with `Retry-After: 2`.
+- `MAX_MEDIA_FILE_BYTES`: optional maximum size of one downloaded media file, default `1073741824` bytes (1 GiB). The limit is enforced both from `Content-Length` and while streaming when the size is unknown.
 - `BATCH_RESOLVE_CONCURRENCY`: optional maximum number of items resolved concurrently inside one batch, default `3`.
 - `CORS_ALLOWED_ORIGINS`: optional comma-separated list of extra allowed origins.
   Behind a reverse proxy the public origin must be listed here: `X-Forwarded-Host`
