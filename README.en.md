@@ -40,9 +40,10 @@ Open:
 http://127.0.0.1:3000/
 ```
 
-Docker Hub:
+GitHub Container Registry (GHCR): the publish workflow builds `ghcr.io/maklz/rednote-downloader` from `main` and version tags. After the first publish, set the package visibility to **Public** in GitHub Packages if you want to pull without authenticating. Then run:
 
 ```bash
+docker compose -f compose.hub.yaml pull
 docker compose -f compose.hub.yaml up -d
 ```
 
@@ -127,5 +128,5 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 ## Documentation
 
 - Full Chinese documentation: [README.md](README.md)
-- Docker Hub deployment guide: [DOCKER_HUB_README.en.md](DOCKER_HUB_README.en.md)
+- Container registry deployment guide: [DOCKER_HUB_README.en.md](DOCKER_HUB_README.en.md)
 - Releases: [GitHub Releases](https://github.com/Maklz/rednote-downloader/releases)
