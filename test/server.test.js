@@ -545,7 +545,9 @@ test('media library paginates, sorts, generates video thumbnails, and applies sa
   let thumbnailPath = '';
   const { origin, rootDir } = await createTestApp(t, {
     adminToken: 'bulk-library-secret',
-    async mediaThumbnailService() {},
+    mediaThumbnailService: {
+      async getVideoThumbnail() { return thumbnailPath; },
+    },
   });
   const downloadsDir = path.join(rootDir, 'downloads');
   const mediaDir = path.join(downloadsDir, 'batch');
@@ -567,6 +569,10 @@ test('media library paginates, sorts, generates video thumbnails, and applies sa
 
   const unauthorizedThumbnail = await fetch(`${origin}${firstPage.json.files[0].thumbnailUrl}`);
   assert.equal(unauthorizedThumbnail.status, 401);
+  const thumbnailResponse = await fetch(`${origin}${firstPage.json.files[0].thumbnailUrl}`, { headers });
+  assert.equal(thumbnailResponse.status, 200);
+  assert.equal(thumbnailResponse.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await thumbnailResponse.arrayBuffer()), Buffer.from('jpeg-preview'));
 
   const secondPage = await requestJson(`${origin}/api/library?limit=1&offset=1&sort=name&order=asc`, { headers });
   assert.equal(secondPage.json.files[0].name, 'b-video.mp4');
