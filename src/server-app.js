@@ -352,6 +352,7 @@ export function buildServerOptions(options = {}) {
     batchResolveConcurrency: normalizePositiveInt(options.batchResolveConcurrency ?? env.BATCH_RESOLVE_CONCURRENCY, 3),
     mediaDownloadConcurrency: normalizePositiveInt(options.mediaDownloadConcurrency ?? env.MEDIA_DOWNLOAD_CONCURRENCY, 3),
     resolveRequestConcurrency: normalizePositiveInt(options.resolveRequestConcurrency ?? env.RESOLVE_REQUEST_CONCURRENCY, DEFAULT_RESOLVE_REQUEST_CONCURRENCY),
+    maxMediaFileBytes: normalizePositiveInt(options.maxMediaFileBytes ?? env.MAX_MEDIA_FILE_BYTES, 1024 * 1024 * 1024),
     douyinDownloaderOutputDir: buildExternalDouyinConfig(env).outputDir,
     staticRoutes: options.staticRoutes || DEFAULT_STATIC_ROUTES,
     log: options.log || console,
@@ -661,6 +662,7 @@ export async function createRednoteApp(options = {}) {
         cookie,
         noteDescription: note.description,
         concurrency: settings.mediaDownloadConcurrency,
+        maxBytes: settings.maxMediaFileBytes,
       },
     );
 
