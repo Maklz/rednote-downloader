@@ -445,7 +445,10 @@ test('media library lists supported files and safely deletes only files inside i
   await writeFile(path.join(nestedDir, 'clip.mp4'), Buffer.from([0, 0, 0, 0]));
   await writeFile(path.join(nestedDir, 'notes.txt'), 'not media');
   const outsideFile = path.join(rootDir, 'outside.txt');
+  const outsideImage = path.join(rootDir, 'outside.jpg');
   await writeFile(outsideFile, 'keep me');
+  await writeFile(outsideImage, Buffer.from([1, 2, 3]));
+  await symlink(outsideImage, path.join(nestedDir, 'linked.jpg'));
 
   const unauthorized = await requestJson(`${origin}/api/library`);
   assert.equal(unauthorized.response.status, 401);
@@ -454,6 +457,7 @@ test('media library lists supported files and safely deletes only files inside i
   const listed = await requestJson(`${origin}/api/library?limit=100`, { headers });
   assert.equal(listed.response.status, 200);
   assert.equal(listed.json.stats.total, 2);
+  assert.ok(!listed.json.files.some((file) => file.name === 'linked.jpg'));
   assert.equal(listed.json.stats.images, 1);
   assert.equal(listed.json.stats.videos, 1);
   assert.ok(listed.json.files.some((file) => file.name === 'cover.jpg'));
@@ -484,7 +488,15 @@ test('media library lists supported files and safely deletes only files inside i
     body: { root: 'downloads', path: '../outside.txt' },
   });
   assert.equal(traversal.response.status, 400);
+
+  const linkedDelete = await requestJson(`${origin}/api/library/delete`, {
+    method: 'POST',
+    headers,
+    body: { root: 'downloads', path: 'creator/linked.jpg' },
+  });
+  assert.equal(linkedDelete.response.status, 400);
   assert.equal(await readFile(outsideFile, 'utf8'), 'keep me');
+  assert.deepEqual(Buffer.from(await readFile(outsideImage)), Buffer.from([1, 2, 3]));
 });
 
 test('media proxy rejects symlinks that resolve outside allowed media directories', async (t) => {
