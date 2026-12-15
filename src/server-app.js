@@ -417,7 +417,7 @@ export async function createRednoteApp(options = {}) {
 
     return {
       'Access-Control-Allow-Headers': `Content-Type, ${settings.adminHeaderName}`,
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
       'Access-Control-Allow-Origin': origin,
       Vary: 'Origin',
     };
