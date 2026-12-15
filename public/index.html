@@ -24,6 +24,7 @@
         </div>
         <nav class="tabs topbar-tabs" aria-label="主功能标签" data-i18n-aria-label="tabs.aria">
           <button class="tab-button active" type="button" data-tab="resolve" data-i18n="tabs.resolve">解析下载</button>
+          <button class="tab-button" type="button" data-tab="jobs" data-i18n="tabs.jobs">任务队列</button>
           <button class="tab-button" type="button" data-tab="telegram">Telegram</button>
           <button class="tab-button" type="button" data-tab="diagnostics" data-i18n="tabs.diagnostics">诊断</button>
         </nav>
@@ -153,6 +154,51 @@
           <p id="result-summary" class="note-desc hidden"></p>
           <div id="result-errors" class="notice hidden"></div>
           <div id="result-list" class="result-list"></div>
+        </section>
+      </section>
+
+      <section id="tab-jobs" class="tab-panel">
+        <section class="card section-card">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Media Core</p>
+              <h2 data-i18n="jobs.title">任务队列</h2>
+              <p class="section-note" data-i18n="jobs.note">创建、监控和重试媒体处理任务。状态会自动刷新。</p>
+            </div>
+            <button id="refresh-jobs-button" type="button" class="button" data-i18n="jobs.refresh">刷新</button>
+          </div>
+
+          <form id="job-create-form" class="stack">
+            <label class="field">
+              <span data-i18n="jobs.input">媒体链接</span>
+              <textarea id="job-input" rows="3" required maxlength="10000" placeholder="https://..."></textarea>
+            </label>
+            <label class="checkbox-row checkbox-block">
+              <input id="job-download" type="checkbox" checked>
+              <span data-i18n="jobs.download">下载媒体到服务器</span>
+            </label>
+            <div class="button-row">
+              <button id="job-submit-button" type="submit" class="button button-primary" data-i18n="jobs.enqueue">加入队列</button>
+            </div>
+            <p id="jobs-status" class="status" aria-live="polite"></p>
+          </form>
+
+          <div id="jobs-stats" class="diagnostics-grid"></div>
+          <div class="section-head compact">
+            <h3 data-i18n="jobs.history">任务历史</h3>
+            <label class="field jobs-filter">
+              <span data-i18n="jobs.filter">状态筛选</span>
+              <select id="jobs-status-filter">
+                <option value="" data-i18n="jobs.filterAll">全部</option>
+                <option value="queued">Queued</option>
+                <option value="running">Running</option>
+                <option value="completed">Completed</option>
+                <option value="failed">Failed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </label>
+          </div>
+          <div id="jobs-list" class="job-list" aria-live="polite"></div>
         </section>
       </section>
 
