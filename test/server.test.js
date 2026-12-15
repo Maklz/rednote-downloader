@@ -520,6 +520,9 @@ test('media library lists supported files and safely deletes only files inside i
   });
   assert.equal(deleted.response.status, 200);
   await assert.rejects(readFile(path.join(nestedDir, 'cover.jpg')));
+  const refreshedAfterDelete = await requestJson(`${origin}/api/library`, { headers });
+  assert.equal(refreshedAfterDelete.json.stats.total, 2);
+  assert.equal(refreshedAfterDelete.json.stats.duplicateGroups, 0);
 
   const traversal = await requestJson(`${origin}/api/library/delete`, {
     method: 'POST',
