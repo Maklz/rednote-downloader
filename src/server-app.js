@@ -19,7 +19,7 @@ import { buildExternalDouyinConfig, isExternalDouyinConfigured } from './douyin-
 import { TelegramBotRunner, parseAllowedChatIds } from './telegram.js';
 import { PersistentJobQueue } from './job-queue.js';
 import { PersistentMediaLibraryStore } from './media-library-store.js';
-import { MediaThumbnailService } from './media-thumbnails.js';
+import { MediaThumbnailService } from './media-thumbnails.js';\nimport { MediaLibraryBackupService } from './backup-service.js';
 import { detectPlatform, normalizeSourceMetadata } from './platform-registry.js';
 import {
   getAppConfigPath,
@@ -359,7 +359,7 @@ export function buildServerOptions(options = {}) {
     resolveRequestConcurrency: normalizePositiveInt(options.resolveRequestConcurrency ?? env.RESOLVE_REQUEST_CONCURRENCY, DEFAULT_RESOLVE_REQUEST_CONCURRENCY),
     jobStorePath: path.resolve(options.jobStorePath || env.JOB_STORE_PATH || path.join(path.dirname(appConfigPath), 'jobs.json')),
     mediaLibraryStorePath: path.resolve(options.mediaLibraryStorePath || env.MEDIA_LIBRARY_STORE_PATH || path.join(path.dirname(appConfigPath), 'media-library.json')),
-    mediaThumbnailDir: path.resolve(options.mediaThumbnailDir || env.MEDIA_THUMBNAIL_DIR || path.join(path.dirname(appConfigPath), 'media-thumbnails')),
+    mediaThumbnailDir: path.resolve(options.mediaThumbnailDir || env.MEDIA_THUMBNAIL_DIR || path.join(path.dirname(appConfigPath), 'media-thumbnails')),\n    backupDir: path.resolve(options.backupDir || env.BACKUP_DIR || path.join(path.dirname(appConfigPath), 'backups')),
     ffmpegPath: options.ffmpegPath || env.FFMPEG_PATH || 'ffmpeg',
     jobQueueConcurrency: normalizePositiveInt(options.jobQueueConcurrency ?? env.JOB_QUEUE_CONCURRENCY, 2),
     jobHistoryLimit: normalizePositiveInt(options.jobHistoryLimit ?? env.JOB_HISTORY_LIMIT, 500),
@@ -448,7 +448,7 @@ export async function createRednoteApp(options = {}) {
   }
 
   function isAdminPath(pathname) {
-    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/') || pathname.startsWith('/api/library/');
+    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/') || pathname.startsWith('/api/library/') || pathname === '/api/backups' || pathname.startsWith('/api/backups/');
   }
 
   function isAdminAuthorized(request) {
@@ -692,7 +692,7 @@ export async function createRednoteApp(options = {}) {
   }
 
   const mediaLibraryStore = new PersistentMediaLibraryStore(settings.mediaLibraryStorePath);
-  const mediaThumbnailService = options.mediaThumbnailService || new MediaThumbnailService({
+  const backupService = options.backupService || new MediaLibraryBackupService({\n    directory: settings.backupDir,\n    store: mediaLibraryStore,\n    appVersion: settings.appVersion,\n    maxBackups: settings.env.BACKUP_MAX_COUNT || 20,\n  });\n  const mediaThumbnailService = options.mediaThumbnailService || new MediaThumbnailService({
     directory: settings.mediaThumbnailDir,
     ffmpegPath: settings.ffmpegPath,
   });
@@ -1628,7 +1628,7 @@ export async function createRednoteApp(options = {}) {
         return;
       }
 
-      if (request.method === 'GET' && url.pathname === '/api/library/thumbnail') {
+      if (request.method === 'GET' && url.pathname === '/api/backups') {\n        sendJson(request, response, 200, { ok: true, backups: await backupService.list() }, { 'Cache-Control': 'no-store' });\n        return;\n      }\n\n      if (request.method === 'POST' && url.pathname === '/api/backups') {\n        const backup = await backupService.create();\n        sendJson(request, response, 201, { ok: true, backup });\n        return;\n      }\n\n      if (request.method === 'POST' && url.pathname === '/api/backups/verify') {\n        const body = await readJsonBody(request);\n        sendJson(request, response, 200, { ok: true, backup: await backupService.verify(body.fileName) });\n        return;\n      }\n\n      if (request.method === 'POST' && url.pathname === '/api/backups/restore') {\n        const body = await readJsonBody(request);\n        if (body.confirm !== true) {\n          sendJson(request, response, 400, { ok: false, error: 'Set confirm=true to restore a backup.' });\n          return;\n        }\n        sendJson(request, response, 200, { ok: true, backup: await backupService.restore(body.fileName) });\n        return;\n      }\n\n      if (request.method === 'GET' && url.pathname === '/api/library/thumbnail') {
         await handleMediaLibraryThumbnail(request, response, url);
         return;
       }
@@ -1731,7 +1731,7 @@ export async function createRednoteApp(options = {}) {
       path.dirname(settings.appConfigPath),
       path.dirname(settings.appStatePath),
       path.dirname(settings.jobStorePath),
-      path.dirname(settings.mediaLibraryStorePath),
+      path.dirname(settings.mediaLibraryStorePath),\n      settings.backupDir,
     ])) {
       await mkdir(targetDir, { recursive: true });
     }
