@@ -604,6 +604,14 @@ test('media library paginates, sorts, generates video thumbnails, and applies sa
   );
   assert.equal(collectionFiles.json.pagination.total, 2);
 
+  await writeFile(path.join(mediaDir, 'a-video.mp4'), Buffer.from('changed video contents'));
+  const staleDelete = await requestJson(`${origin}/api/library/bulk`, {
+    method: 'POST', headers, body: { action: 'delete', ids },
+  });
+  assert.equal(staleDelete.response.status, 409);
+  assert.equal((await readFile(path.join(mediaDir, 'b-video.mp4'))).toString(), 'video-b');
+  await requestJson(`${origin}/api/library?refresh=1&limit=10`, { headers });
+
   const deleted = await requestJson(`${origin}/api/library/bulk`, {
     method: 'POST', headers, body: { action: 'delete', ids },
   });
