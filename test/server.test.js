@@ -244,6 +244,65 @@ test('batch resolve honors the configured concurrency limit and preserves input 
   assert.equal(maxActiveResolves, 2);
 });
 
+test('resolve rejects oversized JSON bodies with HTTP 413', async (t) => {
+  const { origin } = await createTestApp(t, {
+    adminToken: 'secret-token',
+  });
+  const body = JSON.stringify({
+    input: 'https://x.com/demo/status/1',
+    padding: 'x'.repeat(1024 * 1024),
+  });
+
+  const response = await fetch(`${origin}/api/resolve`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(Buffer.byteLength(body)),
+    },
+    body,
+  });
+
+  assert.equal(response.status, 413);
+  const payload = await response.json();
+  assert.match(payload.error, /Request body too large/);
+});
+
+test('resolve limits simultaneous requests and releases capacity after completion', async (t) => {
+  let releaseFirst;
+  let markStarted;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+  const { origin } = await createTestApp(t, {
+    resolveRequestConcurrency: 1,
+    dependencies: {
+      async resolveNote(input) {
+        markStarted();
+        await firstGate;
+        return {
+          noteId: input.split('/').pop(),
+          title: 'Concurrency test',
+          description: '',
+          type: 'normal',
+          media: [],
+        };
+      },
+    },
+  });
+
+  const firstRequest = fetch(`${origin}/api/resolve?input=${encodeURIComponent('https://x.com/demo/status/first')}`);
+  await started;
+  const rejected = await fetch(`${origin}/api/resolve?input=${encodeURIComponent('https://x.com/demo/status/second')}`);
+  assert.equal(rejected.status, 429);
+  assert.equal(rejected.headers.get('retry-after'), '2');
+
+  releaseFirst();
+  const firstResponse = await firstRequest;
+  assert.equal(firstResponse.status, 200);
+
+  const retry = await fetch(`${origin}/api/resolve?input=${encodeURIComponent('https://x.com/demo/status/third')}`);
+  assert.equal(retry.status, 200);
+});
+
 test('media proxy rejects symlinks that resolve outside allowed media directories', async (t) => {
   const { origin, rootDir } = await createTestApp(t);
   const secretPath = path.join(rootDir, 'outside-secret.txt');
