@@ -46,3 +46,34 @@ test('video thumbnail cache key changes when the source changes', async (t) => {
   const second = service.getCacheKey({ sourcePath: '/media/a.mp4', size: 11, modifiedAt: '2026-01-01T00:00:00.000Z' });
   assert.notEqual(first, second);
 });
+
+
+test('video thumbnail generation respects the configured concurrency limit', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'media-thumbnails-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let active = 0;
+  let peak = 0;
+  let calls = 0;
+  const service = new MediaThumbnailService({
+    directory,
+    concurrency: 2,
+    async execFileImpl(command, args) {
+      calls += 1;
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await writeFile(args.at(-1), Buffer.from('jpeg-thumbnail'));
+      active -= 1;
+      return { stdout: '', stderr: '' };
+    },
+  });
+  const requests = Array.from({ length: 5 }, (_, index) => service.getVideoThumbnail({
+    sourcePath: `/media/clip-${index}.mp4`,
+    size: 100 + index,
+    modifiedAt: '2026-01-01T00:00:00.000Z',
+  }));
+  const outputs = await Promise.all(requests);
+  assert.equal(outputs.length, 5);
+  assert.equal(calls, 5);
+  assert.equal(peak, 2);
+});
