@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, rename, stat, unlink } from 'node:fs/promises';
+import { chmod, mkdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 const execFileAsync = promisify(execFile);
@@ -31,6 +31,7 @@ export class MediaThumbnailService {
     }
 
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    if (process.platform !== 'win32') await chmod(this.directory, 0o700);
     const temporaryPath = path.join(this.directory, `.${key}.${randomUUID()}.tmp.jpg`);
     try {
       await this.execFileImpl(this.ffmpegPath, [
@@ -53,6 +54,7 @@ export class MediaThumbnailService {
         throw new Error('FFmpeg produced an empty thumbnail.');
       }
       await rename(temporaryPath, targetPath);
+      if (process.platform !== 'win32') await chmod(targetPath, 0o600);
       return targetPath;
     } catch (error) {
       await unlink(temporaryPath).catch(() => {});
