@@ -14,7 +14,7 @@ const PLATFORM_DEFINITIONS = [
   {
     id: 'douyin',
     name: 'Douyin',
-    hosts: ['douyin.com'],
+    hosts: ['douyin.com', 'iesdouyin.com'],
     capabilities: { resolve: true, download: true, metadata: true },
   },
 ];
