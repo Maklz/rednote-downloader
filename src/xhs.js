@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { inferMediaFileName, deriveNoteFileStem, sanitizeFileName } from './shared/media-filenames.js';
 import { mapWithConcurrency, normalizePositiveInt } from './async-utils.js';
@@ -45,6 +45,7 @@ const DEFAULT_TIMEOUT_MS = Number.parseInt(process.env.REQUEST_TIMEOUT_MS || '15
 const DEFAULT_MEDIA_TIMEOUT_MS = Number.parseInt(process.env.MEDIA_REQUEST_TIMEOUT_MS || '30000', 10);
 const DEFAULT_TWITTER_TIMEOUT_MS = Number.parseInt(process.env.TWITTER_REQUEST_TIMEOUT_MS || '30000', 10);
 const DEFAULT_DOWNLOAD_CONCURRENCY = normalizePositiveInt(process.env.MEDIA_DOWNLOAD_CONCURRENCY, 3);
+const DEFAULT_MAX_MEDIA_FILE_BYTES = normalizePositiveInt(process.env.MAX_MEDIA_FILE_BYTES, 1024 * 1024 * 1024);
 const DEFAULT_MEDIA_DOWNLOAD_RETRY_COUNT = (() => {
   const value = Number.parseInt(process.env.MEDIA_DOWNLOAD_RETRY_COUNT || '1', 10);
   return Number.isInteger(value) && value >= 0 ? value : 1;
@@ -747,7 +748,7 @@ async function removePartialFile(targetPath) {
   }
 }
 
-async function downloadOneMedia(item, outputDir, baseName, cookie, timeoutMs, retryCount, sequenceNumber, totalItems) {
+async function downloadOneMedia(item, outputDir, baseName, cookie, timeoutMs, retryCount, sequenceNumber, totalItems, maxBytes) {
   const candidates = [
     item.url,
     ...(Array.isArray(item.fallbackUrls) ? item.fallbackUrls : []),
@@ -775,8 +776,27 @@ async function downloadOneMedia(item, outputDir, baseName, cookie, timeoutMs, re
           fallbackBaseName: 'media',
         });
         absolutePath = path.join(outputDir, fileName);
+        const declaredSize = Number(response.headers.get('content-length') || 0);
+        if (Number.isFinite(declaredSize) && declaredSize > maxBytes) {
+          throw new Error(`Media file exceeds configured maximum size of ${maxBytes} bytes`);
+        }
 
-        await pipeline(Readable.fromWeb(response.body), createWriteStream(absolutePath));
+        let receivedBytes = 0;
+        const sizeGuard = new Transform({
+          transform(chunk, encoding, callback) {
+            receivedBytes += chunk.length;
+            if (receivedBytes > maxBytes) {
+              callback(new Error(`Media file exceeds configured maximum size of ${maxBytes} bytes`));
+              return;
+            }
+            callback(null, chunk);
+          },
+        });
+        await pipeline(
+          Readable.fromWeb(response.body),
+          sizeGuard,
+          createWriteStream(absolutePath),
+        );
 
         return {
           ...item,
@@ -882,7 +902,7 @@ export async function downloadMedia(media, noteTitle, noteId, downloadDir, optio
     const sequenceNumber = Number.isInteger(explicitIndex) && explicitIndex > 0
       ? explicitIndex
       : itemIndex + 1;
-    return downloadOneMedia(item, outputDir, baseName, cookie, timeoutMs, retryCount, sequenceNumber, media.length);
+    return downloadOneMedia(item, outputDir, baseName, cookie, timeoutMs, retryCount, sequenceNumber, media.length, maxBytes);
   });
 
   return {
