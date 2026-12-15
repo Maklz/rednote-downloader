@@ -74,6 +74,13 @@ export class PersistentMediaLibraryStore {
     return run;
   }
 
+  async invalidateIndex() {
+    return this.mutate((data) => {
+      data.indexedAt = null;
+      return true;
+    });
+  }
+
   async replaceIndex(files, scanStats) {
     return this.mutate((data) => {
       data.files = Array.isArray(files) ? files : [];
