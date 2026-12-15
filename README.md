@@ -114,6 +114,7 @@ docker build -t rednote-downloader .
 docker run -d \
   --name rednote-downloader \
   --restart unless-stopped \
+  --env-file .env \
   -p 3000:3000 \
   -e PUID="$(id -u)" \
   -e PGID="$(id -g)" \
