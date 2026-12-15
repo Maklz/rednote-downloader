@@ -564,6 +564,44 @@ test('downloadMedia falls back to alternate media urls when the primary url fail
   }
 });
 
+test('downloadMedia stops streams that exceed the configured per-file size limit', async () => {
+  const originalFetch = global.fetch;
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-download-size-limit-'));
+
+  global.fetch = async () => new Response(new Uint8Array([1, 2, 3, 4, 5]), {
+    status: 200,
+    headers: {
+      'Content-Type': 'video/mp4',
+    },
+  });
+
+  try {
+    await assert.rejects(
+      downloadMedia(
+        [{
+          index: 1,
+          type: 'video',
+          url: 'https://video.twimg.com/demo/oversized.mp4',
+        }],
+        'Size limit test',
+        'note-size-limit',
+        tempDir,
+        {
+          noteDescription: 'size-limit-test',
+          maxBytes: 3,
+          retryCount: 0,
+        },
+      ),
+      /exceeds configured maximum size of 3 bytes/,
+    );
+
+    const outputDir = path.join(tempDir, 'size-limit-test_note-size-limit');
+    assert.deepEqual(await readdir(outputDir), []);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('downloadMedia assigns unique indexed filenames to multiple videos in the same post', async () => {
   const originalFetch = global.fetch;
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-download-'));
