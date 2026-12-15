@@ -1079,7 +1079,7 @@ export async function createRednoteApp(options = {}) {
         statusCode = 206;
       }
 
-      const contentLength = Math.max(0, end - start + 1);
+      const contentLength = fileStat.size === 0 ? 0 : Math.max(0, end - start + 1);
       const headers = {
         'Access-Control-Allow-Origin': '*',
         'Accept-Ranges': 'bytes',
