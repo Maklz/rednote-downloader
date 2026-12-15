@@ -936,6 +936,10 @@ export async function createRednoteApp(options = {}) {
 
   async function handleMediaLibraryItemUpdate(request, response, itemId) {
     const body = await readJsonBody(request);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(request, response, 400, { ok: false, error: 'A JSON object is required.' });
+      return;
+    }
     if (!itemId || itemId.length > 2000) {
       sendJson(request, response, 400, { ok: false, error: 'A valid media item ID is required.' });
       return;
@@ -1004,6 +1008,7 @@ export async function createRednoteApp(options = {}) {
     const storeSnapshot = mediaLibraryStore.snapshot();
     const deletedId = `${rootId}:${relativePath}`;
     await mediaLibraryStore.replaceIndex(storeSnapshot.files.filter((file) => file.id !== deletedId), storeSnapshot.scanStats);
+    await mediaLibraryStore.removeItem(deletedId);
     sendJson(request, response, 200, { ok: true, deleted: relativePath });
   }
 
