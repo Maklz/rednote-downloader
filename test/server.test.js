@@ -136,6 +136,40 @@ test('config writes persist to disk and return a masked public snapshot', async 
   assert.equal(savedConfig.telegram.allowedChatIds, '10001,10002');
 });
 
+test('Telegram runtime stays disabled when its chat allowlist is empty', async (t) => {
+  let starts = 0;
+  class FakeTelegramBotRunner {
+    async start() {
+      starts += 1;
+    }
+
+    async stop() {}
+  }
+
+  const { origin } = await createTestApp(t, {
+    adminToken: 'test-admin-token',
+    env: {
+      TELEGRAM_ENABLED: 'true',
+      TELEGRAM_BOT_TOKEN: 'test-bot-token',
+      TELEGRAM_ALLOWED_CHAT_IDS: '',
+    },
+    dependencies: {
+      TelegramBotRunner: FakeTelegramBotRunner,
+    },
+  });
+
+  const status = await requestJson(`${origin}/api/telegram/status`, {
+    headers: {
+      'X-Admin-Token': 'test-admin-token',
+    },
+  });
+
+  assert.equal(status.response.status, 200);
+  assert.equal(status.json.telegram.runtimeEnabled, false);
+  assert.equal(status.json.telegram.allowedChatIdsConfigured, false);
+  assert.equal(starts, 0);
+});
+
 test('agent integration endpoints are no longer exposed', async (t) => {
   const { origin } = await createTestApp(t, {
     adminToken: 'test-admin-token',
