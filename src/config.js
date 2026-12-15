@@ -262,7 +262,6 @@ async function securePrivateFile(filePath) {
     return;
   }
 
-  await chmod(path.dirname(filePath), 0o700);
   await chmod(filePath, 0o600);
 }
 
