@@ -52,6 +52,10 @@ const libraryType = document.querySelector('#library-type');
 const libraryPlatform = document.querySelector('#library-platform');
 const libraryAfter = document.querySelector('#library-after');
 const libraryBefore = document.querySelector('#library-before');
+const libraryCollectionName = document.querySelector('#library-collection-name');
+const createLibraryCollectionButton = document.querySelector('#create-library-collection');
+const libraryCollectionFilter = document.querySelector('#library-collection-filter');
+const libraryFavoritesOnly = document.querySelector('#library-favorites-only');
 const libraryStatusEl = document.querySelector('#library-status');
 const libraryStatsEl = document.querySelector('#library-stats');
 const libraryGridEl = document.querySelector('#library-grid');
@@ -103,6 +107,19 @@ const TRANSLATIONS = {
     'library.source': '来源任务',
     'library.delete': '删除文件',
     'library.download': '下载',
+    'library.newCollection': '新建收藏集',
+    'library.createCollection': '创建收藏集',
+    'library.collection': '收藏集',
+    'library.allCollections': '全部收藏集',
+    'library.favoritesOnly': '仅显示收藏',
+    'library.favorite': '加入收藏',
+    'library.unfavorite': '取消收藏',
+    'library.addToCollection': '加入收藏集',
+    'library.collectionCreated': '收藏集已创建。',
+    'library.collectionDeleted': '收藏集已删除。',
+    'library.collectionNameRequired': '请输入收藏集名称。',
+    'library.collectionDeleteConfirm': '删除当前收藏集？媒体文件不会被删除。',
+    'library.deleteCollection': '删除收藏集',
     'library.deleteConfirm': '确定从服务器删除这个文件吗？此操作无法撤销。',
     'library.deleted': '文件已删除。',
     'library.deleteFailed': '删除文件失败',
@@ -284,6 +301,19 @@ const TRANSLATIONS = {
     'library.source': 'Source job',
     'library.delete': 'Delete file',
     'library.download': 'Download',
+    'library.newCollection': 'New collection',
+    'library.createCollection': 'Create collection',
+    'library.collection': 'Collection',
+    'library.allCollections': 'All collections',
+    'library.favoritesOnly': 'Favorites only',
+    'library.favorite': 'Add favorite',
+    'library.unfavorite': 'Remove favorite',
+    'library.addToCollection': 'Add to collection',
+    'library.collectionCreated': 'Collection created.',
+    'library.collectionDeleted': 'Collection deleted.',
+    'library.collectionNameRequired': 'Enter a collection name.',
+    'library.collectionDeleteConfirm': 'Delete this collection? Media files will not be deleted.',
+    'library.deleteCollection': 'Delete collection',
     'library.deleteConfirm': 'Delete this file from the server? This cannot be undone.',
     'library.deleted': 'File deleted.',
     'library.deleteFailed': 'Failed to delete file',
@@ -1443,6 +1473,10 @@ function formatMediaBytes(value) {
 }
 
 function renderMediaLibrary(data) {
+  const collections = data.collections || [];
+  const selectedCollection = libraryCollectionFilter.value;
+  libraryCollectionFilter.innerHTML = `<option value="">${escapeHtml(t('library.allCollections'))}</option>` + collections.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  if (collections.some((item) => item.id === selectedCollection)) libraryCollectionFilter.value = selectedCollection;
   const stats = data.stats || {};
   libraryStatsEl.innerHTML = [
     ['total', stats.total || 0],
@@ -1481,6 +1515,11 @@ function renderMediaLibrary(data) {
           <div class="library-card-actions">
             <a class="button media-action-button" href="${escapeHtml(file.downloadUrl)}" download>${escapeHtml(t('library.download'))}</a>
             ${source}
+            <button class="button button-small" type="button" data-library-favorite="1" data-library-id="${escapeHtml(file.id)}">${escapeHtml(t(file.favorite ? 'library.unfavorite' : 'library.favorite'))}</button>
+            <select class="library-card-collection" data-library-collection="1" data-library-id="${escapeHtml(file.id)}" aria-label="${escapeHtml(t('library.addToCollection'))}">
+              <option value="">${escapeHtml(t('library.addToCollection'))}</option>
+              ${collections.map((item) => `<option value="${escapeHtml(item.id)}" ${file.collectionIds.includes(item.id) ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
+            </select>
             <button class="button button-small library-delete-button" type="button" data-library-delete="1" data-library-root="${escapeHtml(file.root)}" data-library-path="${escapeHtml(file.relativePath)}">${escapeHtml(t('library.delete'))}</button>
           </div>
         </div>
@@ -1489,7 +1528,7 @@ function renderMediaLibrary(data) {
   }).join('');
 }
 
-async function loadMediaLibrary({ quiet = false } = {}) {
+async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
   if (!quiet) setMessage(libraryStatusEl, t('library.loading'));
   try {
     const params = new URLSearchParams({ limit: '1000' });
@@ -1498,6 +1537,9 @@ async function loadMediaLibrary({ quiet = false } = {}) {
     if (libraryPlatform.value) params.set('platform', libraryPlatform.value);
     if (libraryAfter.value) params.set('after', libraryAfter.value);
     if (libraryBefore.value) params.set('before', libraryBefore.value);
+    if (libraryCollectionFilter.value) params.set('collection', libraryCollectionFilter.value);
+    if (libraryFavoritesOnly.checked) params.set('favorites', '1');
+    if (refresh) params.set('refresh', '1');
     const data = await fetchJson(`/api/library?${params.toString()}`);
     renderMediaLibrary(data);
     if (!quiet) setMessage(libraryStatusEl, '');
@@ -1508,6 +1550,24 @@ async function loadMediaLibrary({ quiet = false } = {}) {
 }
 
 async function handleLibraryAction(event) {
+  const favoriteButton = event.target.closest('[data-library-favorite]');
+  if (favoriteButton) {
+    favoriteButton.disabled = true;
+    try {
+      const current = favoriteButton.textContent.trim() === t('library.unfavorite');
+      await fetchJson(`/api/library/items/${encodeURIComponent(favoriteButton.dataset.libraryId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ favorite: !current }),
+      });
+      await loadMediaLibrary({ quiet: true });
+    } catch (error) {
+      setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+    } finally {
+      favoriteButton.disabled = false;
+    }
+    return;
+  }
   const button = event.target.closest('[data-library-delete]');
   if (!button) return;
   if (!window.confirm(t('library.deleteConfirm'))) return;
@@ -1527,6 +1587,59 @@ async function handleLibraryAction(event) {
     setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.deleteFailed'), 'error');
   } finally {
     button.disabled = false;
+  }
+}
+
+async function updateLibraryCollection(fileId, collectionId) {
+  const file = [...libraryGridEl.querySelectorAll('[data-library-collection]')]
+    .find((element) => element.dataset.libraryId === fileId);
+  const collectionIds = [...libraryGridEl.querySelectorAll('[data-library-collection]')]
+    .filter((element) => element.dataset.libraryId === fileId && element.value)
+    .map((element) => element.value);
+  if (collectionId && !collectionIds.includes(collectionId)) collectionIds.push(collectionId);
+  const selected = libraryGridEl.querySelector(`[data-library-collection][data-library-id="${CSS.escape(fileId)}"]`);
+  const allIds = selected?.value ? [selected.value] : [];
+  await fetchJson(`/api/library/items/${encodeURIComponent(fileId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ collectionIds: allIds }),
+  });
+  await loadMediaLibrary({ quiet: true });
+}
+
+async function createMediaLibraryCollection() {
+  const name = libraryCollectionName.value.trim();
+  if (!name) {
+    setMessage(libraryStatusEl, t('library.collectionNameRequired'), 'error');
+    return;
+  }
+  createLibraryCollectionButton.disabled = true;
+  try {
+    await fetchJson('/api/library/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    libraryCollectionName.value = '';
+    setMessage(libraryStatusEl, t('library.collectionCreated'), 'success');
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    createLibraryCollectionButton.disabled = false;
+  }
+}
+
+async function deleteMediaLibraryCollection() {
+  const collectionId = libraryCollectionFilter.value;
+  if (!collectionId || !window.confirm(t('library.collectionDeleteConfirm'))) return;
+  try {
+    await fetchJson(`/api/library/collections/${encodeURIComponent(collectionId)}`, { method: 'DELETE' });
+    libraryCollectionFilter.value = '';
+    setMessage(libraryStatusEl, t('library.collectionDeleted'), 'success');
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
   }
 }
 
@@ -1658,7 +1771,19 @@ jobCreateForm.addEventListener('submit', createJob);
 refreshJobsButton.addEventListener('click', () => loadJobs().catch(() => {}));
 jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
 jobsListEl.addEventListener('click', handleJobAction);
-refreshLibraryButton.addEventListener('click', () => loadMediaLibrary().catch(() => {}));
+refreshLibraryButton.addEventListener('click', () => loadMediaLibrary({ refresh: true }).catch(() => {}));
+createLibraryCollectionButton.addEventListener('click', createMediaLibraryCollection);
+libraryCollectionName.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') createMediaLibraryCollection();
+});
+libraryCollectionFilter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryFavoritesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryGridEl.addEventListener('change', (event) => {
+  const select = event.target.closest('[data-library-collection]');
+  if (select) updateLibraryCollection(select.dataset.libraryId, select.value).catch((error) => {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  });
+});
 libraryType.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryPlatform.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryAfter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
