@@ -49,6 +49,7 @@
 - `download: true` 时把文件保存到 `DOWNLOAD_DIR`，并返回保存路径。
 - 批量输入支持一行一个链接，返回 `batch: true` 和 `results`。
 - JSON 请求体上限为 1 MiB，超出返回 HTTP `413`。
+- 单个媒体文件默认最大 1 GiB（`MAX_MEDIA_FILE_BYTES`），同时检查响应头和实际流量，超限会删除未完成文件。
 - `/api/resolve` 默认最多同时处理 4 个请求，超出返回 HTTP `429` 和 `Retry-After: 2`。
 
 ### `GET /api/media`
@@ -222,6 +223,7 @@ Telegram 轮询状态路径：
 - `XHS_USER_AGENT`: 可选，覆盖默认浏览器 UA。
 - `REQUEST_TIMEOUT_MS`: 可选，普通请求超时，默认 `15000`。
 - `RESOLVE_REQUEST_CONCURRENCY`: 可选，`/api/resolve` 同时处理的请求数上限，默认 `4`；超出返回 HTTP `429`。
+- `MAX_MEDIA_FILE_BYTES`: 可选，单个媒体文件最大字节数，默认 `1073741824`（1 GiB）。未知长度的响应也会在下载过程中实时限制。
 - `BATCH_RESOLVE_CONCURRENCY`: 可选，单个批量请求内部的解析并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_CONCURRENCY`: 可选，服务端下载同一帖子多媒体时的并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_RETRY_COUNT`: 可选，同一候选直链重试次数，默认 `1`。
