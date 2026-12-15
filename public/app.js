@@ -94,6 +94,7 @@ const TRANSLATIONS = {
     'library.location': '目录',
     'library.source': '来源任务',
     'library.delete': '删除文件',
+    'library.download': '下载',
     'library.deleteConfirm': '确定从服务器删除这个文件吗？此操作无法撤销。',
     'library.deleted': '文件已删除。',
     'library.deleteFailed': '删除文件失败',
@@ -269,6 +270,7 @@ const TRANSLATIONS = {
     'library.location': 'Folder',
     'library.source': 'Source job',
     'library.delete': 'Delete file',
+    'library.download': 'Download',
     'library.deleteConfirm': 'Delete this file from the server? This cannot be undone.',
     'library.deleted': 'File deleted.',
     'library.deleteFailed': 'Failed to delete file',
@@ -1463,7 +1465,7 @@ function renderMediaLibrary(data) {
             <span>${escapeHtml(new Date(file.modifiedAt).toLocaleString())}</span>
           </div>
           <div class="library-card-actions">
-            <a class="button media-action-button" href="${escapeHtml(file.downloadUrl)}" download>${escapeHtml(t('actions.downloadAll').replace('All In Browser', ''))}</a>
+            <a class="button media-action-button" href="${escapeHtml(file.downloadUrl)}" download>${escapeHtml(t('library.download'))}</a>
             ${source}
             <button class="button button-small library-delete-button" type="button" data-library-delete="1" data-library-root="${escapeHtml(file.root)}" data-library-path="${escapeHtml(file.relativePath)}">${escapeHtml(t('library.delete'))}</button>
           </div>
