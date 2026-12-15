@@ -778,6 +778,7 @@ async function downloadOneMedia(item, outputDir, baseName, cookie, timeoutMs, re
         absolutePath = path.join(outputDir, fileName);
         const declaredSize = Number(response.headers.get('content-length') || 0);
         if (Number.isFinite(declaredSize) && declaredSize > maxBytes) {
+          await response.body?.cancel().catch(() => {});
           throw new Error(`Media file exceeds configured maximum size of ${maxBytes} bytes`);
         }
 
