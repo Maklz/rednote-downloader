@@ -56,6 +56,7 @@ const libraryCollectionName = document.querySelector('#library-collection-name')
 const createLibraryCollectionButton = document.querySelector('#create-library-collection');
 const libraryCollectionFilter = document.querySelector('#library-collection-filter');
 const libraryFavoritesOnly = document.querySelector('#library-favorites-only');
+const deleteLibraryCollectionButton = document.querySelector('#delete-library-collection');
 const libraryStatusEl = document.querySelector('#library-status');
 const libraryStatsEl = document.querySelector('#library-stats');
 const libraryGridEl = document.querySelector('#library-grid');
@@ -1591,12 +1592,6 @@ async function handleLibraryAction(event) {
 }
 
 async function updateLibraryCollection(fileId, collectionId) {
-  const file = [...libraryGridEl.querySelectorAll('[data-library-collection]')]
-    .find((element) => element.dataset.libraryId === fileId);
-  const collectionIds = [...libraryGridEl.querySelectorAll('[data-library-collection]')]
-    .filter((element) => element.dataset.libraryId === fileId && element.value)
-    .map((element) => element.value);
-  if (collectionId && !collectionIds.includes(collectionId)) collectionIds.push(collectionId);
   const selected = libraryGridEl.querySelector(`[data-library-collection][data-library-id="${CSS.escape(fileId)}"]`);
   const allIds = selected?.value ? [selected.value] : [];
   await fetchJson(`/api/library/items/${encodeURIComponent(fileId)}`, {
@@ -1773,6 +1768,7 @@ jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
 jobsListEl.addEventListener('click', handleJobAction);
 refreshLibraryButton.addEventListener('click', () => loadMediaLibrary({ refresh: true }).catch(() => {}));
 createLibraryCollectionButton.addEventListener('click', createMediaLibraryCollection);
+deleteLibraryCollectionButton.addEventListener('click', deleteMediaLibraryCollection);
 libraryCollectionName.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') createMediaLibraryCollection();
 });
