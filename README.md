@@ -79,10 +79,20 @@
 
 ## 本地运行
 
-```bash
-npm test
+管理接口需要设置 `REDNOTE_ADMIN_TOKEN`。Windows PowerShell 示例：
+
+```powershell
+$env:REDNOTE_ADMIN_TOKEN = "替换为长随机字符串"
 npm start
 ```
+
+先运行测试：
+
+```bash
+npm test
+```
+
+启用 Telegram bot 时，还需设置 `TELEGRAM_ALLOWED_CHAT_IDS`，填写允许控制机器人的 Telegram Chat ID。
 
 默认监听：
 
