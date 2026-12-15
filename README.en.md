@@ -103,12 +103,14 @@ The web UI includes a Library tab for browsing media already stored on the serve
 The media index and user metadata are persisted in `/data/config/media-library.json` by default (override with `MEDIA_LIBRARY_STORE_PATH`). Opening the Library tab reuses the saved index; use Refresh Library to rescan the configured folders. Changed or missing files are checked against the cached file metadata before being shown.
 
 The authenticated endpoints require `X-Admin-Token`:
-- `GET /api/library`: list indexed media. Add `refresh=1` to rebuild the filesystem index. Add `favorites=1`, `duplicates=1`, or `collection=<id>` to filter saved metadata. Supports `q` (filename/path/author/source search), `type=image|video`, `platform=xhs|x|douyin|unknown`, date bounds `after=YYYY-MM-DD` / `before=YYYY-MM-DD`, and `limit` (maximum 1,000 returned records; scan is capped at 5,000 indexed media files / 20,000 inspected files).
+- `GET /api/library`: list indexed media. Add `refresh=1` to rebuild the filesystem index. Add `favorites=1`, `duplicates=1`, or `collection=<id>` to filter saved metadata. Supports `q` (filename/path/author/source search), `type=image|video`, `platform=xhs|x|douyin|unknown`, date bounds `after=YYYY-MM-DD` / `before=YYYY-MM-DD`, and `limit`, `offset`, `sort=modifiedAt|name|size`, `order=asc|desc` (the UI loads 48 records per page; API limit is capped at 100). Scans are capped at 5,000 indexed media files / 20,000 inspected files.
 - `GET /api/library/collections`, `POST /api/library/collections`, `DELETE /api/library/collections/{id}`: list, create, and delete collections.
 - `PATCH /api/library/items/{id}`: update an item's `favorite` boolean and `collectionIds` array.
+- `GET /api/library/thumbnail?id=<media-id>`: generate or return a cached JPEG preview for an indexed video. Requires FFmpeg; the Docker image includes it.
+- `POST /api/library/bulk`: apply `favorite`, `collection`, or `delete` to 1–100 indexed media IDs. Bulk deletion validates every selected file before deleting any of them.
 - `POST /api/library/delete`: delete a regular file by its configured root ID (`downloads` or `douyin`) and relative path. The server resolves and validates the target against the selected root; paths outside the media roots and symbolic links are rejected.
 
-The library indexes common image and video extensions, shows previews, file size, modification time, author and source platform when available, and links files to a source job when that job's output directory is known. Favorites and collections are stored separately from media files and survive restarts. Refresh computes SHA-256 for files up to 256 MiB and detects exact duplicates; larger files remain indexed but are excluded from hashing. Unchanged files reuse their saved hash. Local video previews support HTTP byte ranges for seeking.
+The library indexes common image and video extensions, shows previews, file size, modification time, author and source platform when available, and links files to a source job when that job's output directory is known. Favorites and collections are stored separately from media files and survive restarts. Refresh computes SHA-256 for files up to 256 MiB and detects exact duplicates; larger files remain indexed but are excluded from hashing. Unchanged files reuse their saved hash. The Library UI includes a full-size image/video viewer, server-generated video thumbnails, sorting, pagination, multi-select, bulk favorites, bulk collection assignment and bulk deletion. Video thumbnail JPEGs are cached under `/data/config/media-thumbnails` by default (override with `MEDIA_THUMBNAIL_DIR`) and are regenerated when the source size or modification time changes. Docker installs FFmpeg; local deployments need FFmpeg on `PATH` or can set `FFMPEG_PATH`. Local video previews support HTTP byte ranges for seeking.
 
 ## Environment Variables
 
@@ -154,6 +156,8 @@ The library indexes common image and video extensions, shows previews, file size
 - `JOB_HISTORY_LIMIT`: optional maximum number of job records to retain, default `500`.
 - `JOB_STORE_PATH`: optional path to the persistent job JSON file, default `/data/config/jobs.json`.
 - `MEDIA_LIBRARY_STORE_PATH`: optional path to the persistent media index and metadata JSON file, default `/data/config/media-library.json`.
+- `MEDIA_THUMBNAIL_DIR`: optional persistent cache directory for generated video thumbnails, default `/data/config/media-thumbnails`.
+- `FFMPEG_PATH`: optional FFmpeg executable path, default `ffmpeg`.
 - `BATCH_RESOLVE_CONCURRENCY`: optional maximum number of items resolved concurrently inside one batch, default `3`.
 - `CORS_ALLOWED_ORIGINS`: optional comma-separated list of extra allowed origins.
   Behind a reverse proxy the public origin must be listed here: `X-Forwarded-Host`
