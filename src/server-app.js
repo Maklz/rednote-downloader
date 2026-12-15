@@ -12,7 +12,6 @@ import {
   downloadMedia,
   extractAllUrls,
   fetchMediaResponse,
-  isDouyinShareHost,
   resolveNote,
   sanitizeFileName,
 } from './xhs.js';
@@ -21,6 +20,7 @@ import { TelegramBotRunner, parseAllowedChatIds } from './telegram.js';
 import { PersistentJobQueue } from './job-queue.js';
 import { PersistentMediaLibraryStore } from './media-library-store.js';
 import { MediaThumbnailService } from './media-thumbnails.js';
+import { detectPlatform, normalizeSourceMetadata } from './platform-registry.js';
 import {
   getAppConfigPath,
   getAppStatePath,
@@ -549,7 +549,7 @@ export async function createRednoteApp(options = {}) {
 
   function isDouyinInput(input) {
     try {
-      return isDouyinShareHost(new URL(extractAllUrlsImpl(input)[0]).hostname);
+      return detectPlatform(extractAllUrlsImpl(input)[0]) === 'douyin';
     } catch {
       return false;
     }
@@ -835,18 +835,13 @@ export async function createRednoteApp(options = {}) {
               return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
             });
             const sourceUrl = matchingJob?.payload?.input || null;
-            const author = matchingJob?.result?.note?.author?.nickname
-              || matchingJob?.result?.note?.author?.name
-              || '';
-            let platform = root.id === 'douyin' ? 'douyin' : 'unknown';
-            try {
-              const hostname = new URL(sourceUrl).hostname.toLowerCase();
-              if (hostname === 'xiaohongshu.com' || hostname.endsWith('.xiaohongshu.com') || hostname === 'xhslink.com') platform = 'xhs';
-              else if (hostname === 'x.com' || hostname.endsWith('.x.com') || hostname === 'twitter.com' || hostname.endsWith('.twitter.com')) platform = 'x';
-              else if (hostname === 'douyin.com' || hostname.endsWith('.douyin.com')) platform = 'douyin';
-            } catch {
-              // External downloads without a source URL retain their root-derived platform.
-            }
+            const sourceMetadata = normalizeSourceMetadata({
+              input: sourceUrl || '',
+              note: matchingJob?.result?.note,
+              fallbackPlatform: root.id === 'douyin' ? 'douyin' : 'unknown',
+            });
+            const author = sourceMetadata.author.nickname || sourceMetadata.author.name;
+            const platform = sourceMetadata.platform;
             files.push({
               id,
               root: root.id,
