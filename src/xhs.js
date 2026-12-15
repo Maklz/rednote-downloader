@@ -813,25 +813,16 @@ export async function fetchMediaResponse(input, options = {}) {
       : options.useDefaultCookie === false || isDouyinMediaHost(current.hostname)
         ? ''
         : process.env.XHS_COOKIE;
-    const controller = new AbortController();
-    const timeoutHandle = setTimeout(() => {
-      controller.abort(new Error(`Media request timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    let response;
-    try {
-      response = await fetch(current, {
-        headers: {
-          ...buildHeaders(current, cookie),
-          ...extraHeaders,
-        },
-        // Followed by hand so the host allowlist is re-checked on every hop.
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutHandle);
-    }
+    const response = await fetch(current, {
+      headers: {
+        ...buildHeaders(current, cookie),
+        ...extraHeaders,
+      },
+      // Followed by hand so the host allowlist is re-checked on every hop.
+      redirect: 'manual',
+      // Keep the timeout signal alive while callers consume the response body.
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
     if (MEDIA_REDIRECT_STATUSES.has(response.status)) {
       const location = response.headers.get('location');
@@ -840,6 +831,8 @@ export async function fetchMediaResponse(input, options = {}) {
       }
 
       const next = new URL(location, current);
+      // Redirect bodies are never used; cancel them before opening the next hop.
+      await response.body?.cancel().catch(() => {});
       if (!isAllowedMediaHost(next.hostname)) {
         throw new Error(
           `Media redirect left the allowed hosts: ${current.hostname} -> ${next.hostname}. `
