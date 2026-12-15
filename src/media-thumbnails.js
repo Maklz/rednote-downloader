@@ -7,11 +7,15 @@ import path from 'node:path';
 const execFileAsync = promisify(execFile);
 
 export class MediaThumbnailService {
-  constructor({ directory, ffmpegPath = 'ffmpeg', execFileImpl = execFileAsync } = {}) {
+  constructor({ directory, ffmpegPath = 'ffmpeg', execFileImpl = execFileAsync, concurrency = 2 } = {}) {
     if (!directory) throw new Error('A media thumbnail cache directory is required.');
     this.directory = path.resolve(directory);
     this.ffmpegPath = ffmpegPath;
     this.execFileImpl = execFileImpl;
+    this.concurrency = Math.max(1, Math.min(4, Number.parseInt(concurrency, 10) || 2));
+    this.active = 0;
+    this.waiters = [];
+    this.inFlight = new Map();
   }
 
   getCacheKey({ sourcePath, size, modifiedAt }) {
@@ -20,7 +24,20 @@ export class MediaThumbnailService {
       .digest('hex');
   }
 
-  async getVideoThumbnail({ sourcePath, size, modifiedAt }) {
+  async withLimit(operation) {
+    if (this.active >= this.concurrency) {
+      await new Promise((resolve) => this.waiters.push(resolve));
+    }
+    this.active += 1;
+    try {
+      return await operation();
+    } finally {
+      this.active -= 1;
+      this.waiters.shift()?.();
+    }
+  }
+
+  async generateVideoThumbnail({ sourcePath, size, modifiedAt }) {
     const key = this.getCacheKey({ sourcePath, size, modifiedAt });
     const targetPath = path.join(this.directory, `${key}.jpg`);
     try {
@@ -59,6 +76,19 @@ export class MediaThumbnailService {
     } catch (error) {
       await unlink(temporaryPath).catch(() => {});
       throw error;
+    }
+  }
+
+  async getVideoThumbnail(input) {
+    const key = this.getCacheKey(input);
+    const targetPath = path.join(this.directory, `${key}.jpg`);
+    if (this.inFlight.has(targetPath)) return this.inFlight.get(targetPath);
+    const pending = this.withLimit(() => this.generateVideoThumbnail(input));
+    this.inFlight.set(targetPath, pending);
+    try {
+      return await pending;
+    } finally {
+      this.inFlight.delete(targetPath);
     }
   }
 }
