@@ -56,7 +56,7 @@
 
 所有 `/api/jobs` 接口都需要 `X-Admin-Token`。
 
-- `POST /api/jobs`: 创建持久化任务，JSON 请求体为 `{ "input": "媒体链接或分享文案", "download": true }`，成功返回 HTTP `202` 和任务 ID。
+- `POST /api/jobs`: 创建持久化任务，JSON 请求体为 `{ "input": "单个媒体链接或分享文案", "download": true }`，每个任务只接受一个受支持的链接，成功返回 HTTP `202` 和任务 ID。
 - `GET /api/jobs`: 获取任务历史和队列统计；支持 `status=queued|running|completed|failed|cancelled` 与 `limit` 参数。
 - `GET /api/jobs/{id}`: 查询单个任务。
 - `DELETE /api/jobs/{id}`: 取消尚未开始的任务；运行中或已结束的任务不会被强制中断。
@@ -251,7 +251,7 @@ Telegram 轮询状态路径：
   一条消息里可以放多个链接，逐条发布，说明放在第一条上，回复里会说明每条链接的结果。
   `/caption 新的说明` 直接改上一次发布的说明，不重新上传媒体。
   机器人需要是该频道的管理员。
-- `REDNOTE_ADMIN_TOKEN`: 管理接口必需的随机令牌；未配置时 `/api/config`、`/api/telegram/status`、`/api/diagnostics` 均拒绝访问。网页会提示输入令牌，并仅在当前浏览器会话保存。
+- `REDNOTE_ADMIN_TOKEN`: 管理接口必需的随机令牌；未配置时 `/api/config`、`/api/telegram/status`、`/api/diagnostics` 和 `/api/jobs` 均拒绝访问。网页会提示输入令牌，并仅在当前浏览器会话保存。
 - `CORS_ALLOWED_ORIGINS`: 可选，额外允许跨域访问管理接口的 Origin，逗号分隔。
   反向代理部署需要在此列出对外 Origin：判断同源时会忽略 `X-Forwarded-Host` 与
   `X-Forwarded-Proto`，因为端口可直连时任何人都能伪造这两个头。
