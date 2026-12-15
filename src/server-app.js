@@ -1051,7 +1051,7 @@ export async function createRednoteApp(options = {}) {
       let statusCode = 200;
 
       if (range) {
-        const match = /^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
         if (!match || (!match[1] && !match[2]) || fileStat.size === 0) {
           response.writeHead(416, { 'Content-Range': `bytes */${fileStat.size}` });
           response.end();
