@@ -1,0 +1,26 @@
+# Security and safe deployment
+
+This service is intended for personal, self-hosted use. Do not expose its HTTP port directly to the public internet.
+
+## Required protections
+
+- Set a long, unique `REDNOTE_ADMIN_TOKEN` before starting the service. Administrative endpoints fail closed when it is missing. Send the value in the `X-Admin-Token` header.
+- Configure `TELEGRAM_ALLOWED_CHAT_IDS` with the numeric Telegram user or group chat IDs that are allowed to control the bot. The Telegram runtime stays disabled when the allowlist is empty.
+- Keep the persistent `/data` volume private. The application writes its configuration and state files with restrictive POSIX permissions where supported.
+- Do not commit `.env`, Telegram bot tokens, cookies, or configuration files containing credentials.
+- Put the service behind an authenticated VPN or a reverse proxy with TLS and access control if remote access is required. Restrict inbound access to the application port at the firewall.
+
+## Suggested environment
+
+```dotenv
+REDNOTE_ADMIN_TOKEN=replace-with-a-long-random-secret
+TELEGRAM_ENABLED=true
+TELEGRAM_BOT_TOKEN=replace-with-your-bot-token
+TELEGRAM_ALLOWED_CHAT_IDS=your-numeric-chat-id
+```
+
+Generate the admin token locally with a cryptographically secure password generator. Do not send tokens or cookies in support requests.
+
+## Operational note
+
+The POSIX file mode restrictions are enforced on Linux containers. Windows filesystems may not provide equivalent Unix permission semantics; protect the data directory using the host operating system's ACLs.
