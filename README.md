@@ -70,6 +70,17 @@
 
 平台识别已集中到 `src/platform-registry.js`，避免在服务端多个位置重复维护域名判断。当前注册 RedNote（`xhs`）、X（`x`）和 Douyin（`douyin`）；识别同时支持注册域名及其子域名，并对未知平台返回 `unknown`。统一元数据规范化器输出平台 ID、来源 URL、标题、描述、作品 ID、媒体类型和作者字段。该注册表是扩展基础，不代表尚未接入的平台已经具备下载能力。
 
+## Media Library Backups
+
+The authenticated backup API protects the media-library index and its user metadata (collections, favorites, and item-to-collection assignments). It does not copy downloaded media binaries, application configuration, Telegram credentials, cookies, or queued job payloads. Keep the persistent `/data` volume backed up separately if you need the original media files.
+
+- `GET /api/backups` — list retained backup files.
+- `POST /api/backups` — create an integrity-checked backup.
+- `POST /api/backups/verify` with `{"fileName":"..."}` — verify the SHA-256 checksum and schema.
+- `POST /api/backups/restore` with `{"fileName":"...","confirm":true}` — restore the media-library snapshot after verification.
+
+Backups are stored under `/data/config/backups` by default, with POSIX directory/file permissions restricted to the service account. `BACKUP_DIR` changes the location and `BACKUP_MAX_COUNT` controls retention (default 20, maximum 100). Restore replaces the current library index and its metadata; it does not delete or move media files.
+
 ## Personal Media Library
 
 网页新增 Library / 媒体库标签，用于浏览服务器已经保存的媒体文件。索引范围是配置的下载目录和外部 Douyin 输出目录，不会移动或复制原文件。
