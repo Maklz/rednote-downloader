@@ -48,6 +48,8 @@
 - `download: false` 时返回解析出的媒体信息。
 - `download: true` 时把文件保存到 `DOWNLOAD_DIR`，并返回保存路径。
 - 批量输入支持一行一个链接，返回 `batch: true` 和 `results`。
+- JSON 请求体上限为 1 MiB，超出返回 HTTP `413`。
+- `/api/resolve` 默认最多同时处理 4 个请求，超出返回 HTTP `429` 和 `Retry-After: 2`。
 
 ### `GET /api/media`
 
@@ -219,7 +221,8 @@ Telegram 轮询状态路径：
 - `DOUYIN_DOWNLOADER_OUTPUT_DIR`: 可选，抖音下载器输出目录；留空时内置模式自动使用 `/data/downloads/douyin`。
 - `XHS_USER_AGENT`: 可选，覆盖默认浏览器 UA。
 - `REQUEST_TIMEOUT_MS`: 可选，普通请求超时，默认 `15000`。
-- `BATCH_RESOLVE_CONCURRENCY`: 可选，批量解析并发数，默认 `3`。
+- `RESOLVE_REQUEST_CONCURRENCY`: 可选，`/api/resolve` 同时处理的请求数上限，默认 `4`；超出返回 HTTP `429`。
+- `BATCH_RESOLVE_CONCURRENCY`: 可选，单个批量请求内部的解析并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_CONCURRENCY`: 可选，服务端下载同一帖子多媒体时的并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_RETRY_COUNT`: 可选，同一候选直链重试次数，默认 `1`。
 - `MEDIA_REQUEST_TIMEOUT_MS`: 可选，媒体请求及响应体读取的总超时，默认 `30000`。
@@ -242,10 +245,6 @@ Telegram 轮询状态路径：
 仓库包含：
 
 - `.github/workflows/test.yml`: push / PR 时运行语法检查和测试。
-- `.github/workflows/docker-publish.yml`: push 到 `main` 发布 `latest`，推送 `v*` tag 发布版本标签。
+- `.github/workflows/docker-publish.yml`: push 到 `main` 发布 `latest`，推送 `v*` tag 发布版本标签到 GitHub Container Registry（GHCR）。
 - Docker 构建平台：`linux/amd64` 和 `linux/arm64`。
-
-需要仓库 secrets：
-
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN`
+- 发布使用 GitHub Actions 内置的 `GITHUB_TOKEN`，不需要 Docker Hub secrets。
