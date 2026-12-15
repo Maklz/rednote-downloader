@@ -18,7 +18,10 @@ function normalizeStore(value) {
       ? value.collections.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
       : [],
     items: value.items && typeof value.items === 'object' && !Array.isArray(value.items)
-      ? value.items
+      ? Object.fromEntries(Object.entries(value.items).filter(([, item]) => item && typeof item === 'object').map(([id, item]) => [id, {
+        favorite: Boolean(item.favorite),
+        collectionIds: Array.isArray(item.collectionIds) ? [...new Set(item.collectionIds.filter((entry) => typeof entry === 'string'))] : [],
+      }]))
       : {},
     files: Array.isArray(value.files) ? value.files : [],
     indexedAt: typeof value.indexedAt === 'string' ? value.indexedAt : null,
@@ -38,6 +41,7 @@ export class PersistentMediaLibraryStore {
     if (this.loaded) return this.snapshot();
     try {
       this.data = normalizeStore(JSON.parse(await readFile(this.filePath, 'utf8')));
+      if (process.platform !== 'win32') await chmod(this.filePath, 0o600);
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error;
       this.data = normalizeStore(null);
