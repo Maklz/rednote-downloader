@@ -404,14 +404,15 @@ function switchTab(tabId) {
 }
 
 const ADMIN_TOKEN_SESSION_KEY = 'rednote-admin-token';
+let adminTokenInMemory = '';
 
 async function fetchJson(url, options) {
   const requestOptions = options ? { ...options } : {};
   requestOptions.headers = new Headers(requestOptions.headers || {});
 
-  let adminToken = '';
+  let adminToken = adminTokenInMemory;
   try {
-    adminToken = window.sessionStorage.getItem(ADMIN_TOKEN_SESSION_KEY) || '';
+    adminToken = window.sessionStorage.getItem(ADMIN_TOKEN_SESSION_KEY) || adminToken;
   } catch {
     // Session storage can be unavailable in hardened browser contexts.
   }
@@ -426,6 +427,7 @@ async function fetchJson(url, options) {
     const enteredToken = window.prompt(t('error.adminTokenRequired'));
     if (enteredToken?.trim()) {
       adminToken = enteredToken.trim();
+      adminTokenInMemory = adminToken;
       requestOptions.headers.set('X-Admin-Token', adminToken);
       try {
         window.sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, adminToken);
@@ -438,6 +440,7 @@ async function fetchJson(url, options) {
   }
 
   if (response.status === 401) {
+    adminTokenInMemory = '';
     try {
       window.sessionStorage.removeItem(ADMIN_TOKEN_SESSION_KEY);
     } catch {
