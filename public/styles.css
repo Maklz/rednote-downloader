@@ -1506,3 +1506,64 @@ select:focus {
   width: 52px;
   height: 52px;
 }
+
+.maintenance-panel {
+  margin-top: 18px;
+}
+.maintenance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0 8px;
+}
+.maintenance-backups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 10px;
+}
+.backup-list {
+  display: grid;
+  gap: 8px;
+}
+.backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+.backup-details {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.backup-details strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.backup-details span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.backup-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 7px;
+}
+.maintenance-footnote {
+  margin-top: 14px;
+}
+@media (max-width: 640px) {
+  .backup-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .backup-row-actions {
+    justify-content: flex-end;
+  }
+}
