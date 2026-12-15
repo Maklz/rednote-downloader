@@ -143,7 +143,7 @@ The library currently indexes common image and video extensions, shows previews,
   rewrites the caption of the last publication in place, without re-uploading its
   media. The bot must be an
   administrator of the channel.
-- `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, `/api/diagnostics`, and `/api/jobs` reject access. The UI prompts for the token and stores it only for the current browser session.
+- `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, `/api/diagnostics`, `/api/jobs`, and `/api/library` reject access. The UI prompts for the token and stores it only for the current browser session.
 - `RESOLVE_REQUEST_CONCURRENCY`: optional maximum number of simultaneous `/api/resolve` requests, default `4`; excess requests receive HTTP `429` with `Retry-After: 2`.
 - `MAX_MEDIA_FILE_BYTES`: optional maximum size of one downloaded media file, default `1073741824` bytes (1 GiB). The limit is enforced both from `Content-Length` and while streaming when the size is unknown.
 - `JOB_QUEUE_CONCURRENCY`: optional maximum number of concurrently processed persistent jobs, default `2`.
