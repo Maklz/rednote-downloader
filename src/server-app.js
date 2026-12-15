@@ -1567,6 +1567,7 @@ export async function createRednoteApp(options = {}) {
     }
 
     await ensureDirectories();
+    await mediaLibraryStore.load();
     await jobQueue.initialize();
     await applyTelegramRuntime();
 
