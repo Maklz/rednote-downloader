@@ -1908,7 +1908,7 @@ jobCreateForm.addEventListener('submit', createJob);
 refreshJobsButton.addEventListener('click', () => loadJobs().catch(() => {}));
 jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
 jobsListEl.addEventListener('click', handleJobAction);
-refreshLibraryButton.addEventListener('click', () => { libraryOffset = 0; loadMediaLibrary({ refresh: true }).catch(() => {}); });
+refreshLibraryButton.addEventListener('click', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary({ refresh: true }).catch(() => {}); });
 createLibraryCollectionButton.addEventListener('click', createMediaLibraryCollection);
 deleteLibraryCollectionButton.addEventListener('click', deleteMediaLibraryCollection);
 libraryCollectionName.addEventListener('keydown', (event) => {
@@ -1927,14 +1927,14 @@ libraryGridEl.addEventListener('change', (event) => {
     setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
   });
 });
-libraryType.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-libraryPlatform.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-libraryAfter.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-libraryBefore.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-libraryCollectionFilter.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-libraryFavoritesOnly.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-libraryDuplicatesOnly.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
-librarySearch.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryType.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryPlatform.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryAfter.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryBefore.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryCollectionFilter.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryFavoritesOnly.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryDuplicatesOnly.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+librarySearch.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
 librarySort.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
 libraryPagePreviousButton.addEventListener('click', () => {
   libraryOffset = Math.max(0, libraryOffset - LIBRARY_PAGE_SIZE);
@@ -1968,7 +1968,7 @@ libraryViewer.addEventListener('close', () => {
   libraryViewerContent.replaceChildren();
 });
 librarySearch.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') { libraryOffset = 0; loadMediaLibrary().catch(() => {}); }
+  if (event.key === 'Enter') { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); }
 });
 libraryGridEl.addEventListener('click', handleLibraryAction);
 window.setInterval(() => {
