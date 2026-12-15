@@ -1651,7 +1651,7 @@ function renderMediaLibrary(data) {
     const previewData = `data-library-open="1" data-library-id="${escapeHtml(file.id)}" data-library-url="${escapeHtml(file.url)}" data-library-type="${escapeHtml(file.type)}" data-library-name="${escapeHtml(file.name)}"`;
     const preview = file.type === 'image'
       ? `<button class="library-preview-button" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${escapeHtml(file.url)}" alt="${escapeHtml(file.name)}" loading="lazy"></button>`
-      : `<button class="library-preview-button library-video-thumbnail" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${''}" data-library-thumbnail="${escapeHtml(file.thumbnailUrl || '')}" alt="${escapeHtml(file.name)}" loading="lazy" onerror="this.hidden=true"><span aria-hidden="true">▶</span></button>`;
+      : `<button class="library-preview-button library-video-thumbnail" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img data-library-thumbnail="${escapeHtml(file.thumbnailUrl || '')}" alt="${escapeHtml(file.name)}" loading="lazy" onerror="this.hidden=true"><span aria-hidden="true">▶</span></button>`;
     const source = file.sourceUrl
       ? `<a href="${escapeHtml(file.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('library.source'))}</a>`
       : '';
