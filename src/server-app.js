@@ -828,9 +828,9 @@ export async function createRednoteApp(options = {}) {
             let platform = root.id === 'douyin' ? 'douyin' : 'unknown';
             try {
               const hostname = new URL(sourceUrl).hostname.toLowerCase();
-              if (hostname.includes('xiaohongshu') || hostname === 'xhslink.com') platform = 'xhs';
-              else if (hostname === 'x.com' || hostname.endsWith('.x.com') || hostname.includes('twitter.com')) platform = 'x';
-              else if (hostname.includes('douyin.com')) platform = 'douyin';
+              if (hostname === 'xiaohongshu.com' || hostname.endsWith('.xiaohongshu.com') || hostname === 'xhslink.com') platform = 'xhs';
+              else if (hostname === 'x.com' || hostname.endsWith('.x.com') || hostname === 'twitter.com' || hostname.endsWith('.twitter.com')) platform = 'x';
+              else if (hostname === 'douyin.com' || hostname.endsWith('.douyin.com')) platform = 'douyin';
             } catch {
               // External downloads without a source URL retain their root-derived platform.
             }
