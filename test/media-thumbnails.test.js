@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { MediaThumbnailService } from '../src/media-thumbnails.js';
+
+test('video thumbnails are generated once and reused for an unchanged source', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'media-thumbnails-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const sourcePath = path.join(directory, 'clip.mp4');
+  const cacheDirectory = path.join(directory, 'cache');
+  await writeFile(sourcePath, 'video fixture');
+  let calls = 0;
+  const service = new MediaThumbnailService({
+    directory: cacheDirectory,
+    async execFileImpl(command, args) {
+      calls += 1;
+      assert.equal(command, 'ffmpeg');
+      assert.ok(args.includes(sourcePath));
+      const outputPath = args.at(-1);
+      await writeFile(outputPath, Buffer.from('jpeg-thumbnail'));
+      return { stdout: '', stderr: '' };
+    },
+  });
+  const source = await stat(sourcePath);
+  const input = { sourcePath, size: source.size, modifiedAt: source.mtime.toISOString() };
+  const first = await service.getVideoThumbnail(input);
+  const second = await service.getVideoThumbnail(input);
+  assert.equal(first, second);
+  assert.equal(calls, 1);
+  assert.equal(await readFile(first, 'utf8'), 'jpeg-thumbnail');
+});
+
+test('video thumbnail cache key changes when the source changes', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'media-thumbnails-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = new MediaThumbnailService({ directory, execFileImpl: async () => ({}) });
+  const first = service.getCacheKey({ sourcePath: '/media/a.mp4', size: 10, modifiedAt: '2026-01-01T00:00:00.000Z' });
+  const second = service.getCacheKey({ sourcePath: '/media/a.mp4', size: 11, modifiedAt: '2026-01-01T00:00:00.000Z' });
+  assert.notEqual(first, second);
+});
