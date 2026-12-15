@@ -442,7 +442,9 @@ export async function createRednoteApp(options = {}) {
   function sendAdminUnauthorized(request, response) {
     sendJson(request, response, 401, {
       ok: false,
-      error: `Admin access is not configured. Set REDNOTE_ADMIN_TOKEN in the server environment and send it in the ${settings.adminHeaderName} header.`,
+      error: settings.adminToken
+        ? `Admin token required. Send it in the ${settings.adminHeaderName} header.`
+        : 'Admin access is not configured. Set REDNOTE_ADMIN_TOKEN in the server environment.',
     }, {
       'Cache-Control': 'no-store',
     });
