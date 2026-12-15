@@ -80,7 +80,7 @@ export class MediaLibraryBackupService {
       const target = path.join(this.directory, fileName);
       const temporary = `${target}.tmp`;
       try {
-        await writeFile(temporary, `${JSON.stringify(document, null, 2)}\\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+        await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
         if (process.platform !== 'win32') await chmod(temporary, 0o600);
         await rename(temporary, target);
       } catch (error) {
