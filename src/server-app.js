@@ -19,6 +19,7 @@ import {
 import { buildExternalDouyinConfig, isExternalDouyinConfigured } from './douyin-external.js';
 import { TelegramBotRunner, parseAllowedChatIds } from './telegram.js';
 import { PersistentJobQueue } from './job-queue.js';
+import { PersistentMediaLibraryStore } from './media-library-store.js';
 import {
   getAppConfigPath,
   getAppStatePath,
@@ -356,6 +357,7 @@ export function buildServerOptions(options = {}) {
     mediaDownloadConcurrency: normalizePositiveInt(options.mediaDownloadConcurrency ?? env.MEDIA_DOWNLOAD_CONCURRENCY, 3),
     resolveRequestConcurrency: normalizePositiveInt(options.resolveRequestConcurrency ?? env.RESOLVE_REQUEST_CONCURRENCY, DEFAULT_RESOLVE_REQUEST_CONCURRENCY),
     jobStorePath: path.resolve(options.jobStorePath || env.JOB_STORE_PATH || path.join(path.dirname(appConfigPath), 'jobs.json')),
+    mediaLibraryStorePath: path.resolve(options.mediaLibraryStorePath || env.MEDIA_LIBRARY_STORE_PATH || path.join(path.dirname(appConfigPath), 'media-library.json')),
     jobQueueConcurrency: normalizePositiveInt(options.jobQueueConcurrency ?? env.JOB_QUEUE_CONCURRENCY, 2),
     jobHistoryLimit: normalizePositiveInt(options.jobHistoryLimit ?? env.JOB_HISTORY_LIMIT, 500),
     maxMediaFileBytes: normalizePositiveInt(options.maxMediaFileBytes ?? env.MAX_MEDIA_FILE_BYTES, 1024 * 1024 * 1024),
@@ -686,6 +688,8 @@ export async function createRednoteApp(options = {}) {
     };
   }
 
+  const mediaLibraryStore = new PersistentMediaLibraryStore(settings.mediaLibraryStorePath);
+
   const jobQueue = new PersistentJobQueue({
     filePath: settings.jobStorePath,
     concurrency: settings.jobQueueConcurrency,
@@ -753,15 +757,7 @@ export async function createRednoteApp(options = {}) {
       && roots.findIndex((entry) => path.resolve(entry.path) === path.resolve(root.path)) === index);
   }
 
-  async function listMediaLibrary(url) {
-    const query = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
-    const type = url.searchParams.get('type') || '';
-    const platformFilter = url.searchParams.get('platform') || '';
-    const after = url.searchParams.get('after') || '';
-    const before = url.searchParams.get('before') || '';
-    const afterTime = after ? Date.parse(`${after}T00:00:00.000Z`) : null;
-    const beforeTime = before ? Date.parse(`${before}T23:59:59.999Z`) : null;
-    const limit = Math.min(1000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '500', 10) || 500));
+  async function scanMediaLibrary() {
     const roots = getMediaLibraryRoots();
     const jobs = jobQueue.list({ limit: settings.jobHistoryLimit });
     const files = [];
@@ -808,15 +804,10 @@ export async function createRednoteApp(options = {}) {
           const mediaType = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic'].includes(extension)
             ? 'image'
             : 'video';
-          if (type && type !== mediaType) continue;
-
           try {
             const fileStat = await lstat(absolutePath);
             if (!fileStat.isFile() || fileStat.isSymbolicLink()) continue;
             const modifiedAt = fileStat.mtime.toISOString();
-            const modifiedTime = fileStat.mtime.getTime();
-            if (afterTime !== null && Number.isFinite(afterTime) && modifiedTime < afterTime) continue;
-            if (beforeTime !== null && Number.isFinite(beforeTime) && modifiedTime > beforeTime) continue;
             const matchingJob = jobs.find((job) => {
               const outputDir = job.result?.download?.outputDir;
               return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
@@ -834,9 +825,6 @@ export async function createRednoteApp(options = {}) {
             } catch {
               // External downloads without a source URL retain their root-derived platform.
             }
-            if (platformFilter && platformFilter !== platform) continue;
-            if (query && ![relativePath, author, sourceUrl, platform].some((value) => String(value || '').toLowerCase().includes(query))) continue;
-
             files.push({
               id: `${root.id}:${relativePath}`,
               root: root.id,
@@ -862,18 +850,89 @@ export async function createRednoteApp(options = {}) {
     }
 
     files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
-    const total = files.length;
     return {
-      ok: true,
-      files: files.slice(0, limit),
+      files,
       stats: {
-        total,
+        total: files.length,
         images: files.filter((file) => file.type === 'image').length,
         videos: files.filter((file) => file.type === 'video').length,
         scannedRoots: roots.length - skippedRoots.length,
         skippedRoots,
-        truncated: total >= 5000 || scannedFiles >= 20000,
+        truncated: files.length >= 5000 || scannedFiles >= 20000,
       },
+    };
+  }
+
+  async function listMediaLibrary(url) {
+    await mediaLibraryStore.load();
+    let snapshot = mediaLibraryStore.snapshot();
+    const forceRefresh = url.searchParams.get('refresh') === '1';
+    if (!snapshot.indexedAt || forceRefresh) {
+      const scanned = await scanMediaLibrary();
+      await mediaLibraryStore.replaceIndex(scanned.files, scanned.stats);
+      snapshot = mediaLibraryStore.snapshot();
+    }
+
+    const roots = new Map(getMediaLibraryRoots().map((root) => [root.id, root]));
+    const files = [];
+    for (const indexed of snapshot.files) {
+      const root = roots.get(indexed.root);
+      if (!root || !indexed.relativePath || path.isAbsolute(indexed.relativePath)) continue;
+      try {
+        const canonicalRoot = await realpath(root.path);
+        const candidate = path.resolve(canonicalRoot, indexed.relativePath);
+        if (!isPathInside(candidate, canonicalRoot)) continue;
+        const [canonicalTarget, fileStat] = await Promise.all([realpath(candidate), lstat(candidate)]);
+        if (!isPathInside(canonicalTarget, canonicalRoot) || !fileStat.isFile() || fileStat.isSymbolicLink()) continue;
+        if (fileStat.size !== indexed.size || fileStat.mtime.toISOString() !== indexed.modifiedAt) continue;
+        const metadata = mediaLibraryStore.getItem(indexed.id);
+        files.push({
+          ...indexed,
+          favorite: Boolean(metadata.favorite),
+          collectionIds: metadata.collectionIds || [],
+          url: `/api/media?${new URLSearchParams({ path: canonicalTarget, filename: indexed.name, inline: '1' })}`,
+          downloadUrl: `/api/media?${new URLSearchParams({ path: canonicalTarget, filename: indexed.name })}`,
+        });
+      } catch {
+        // Remove stale/unavailable entries from the response; refresh will rebuild the index.
+      }
+    }
+
+    const query = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
+    const type = url.searchParams.get('type') || '';
+    const platform = url.searchParams.get('platform') || '';
+    const after = url.searchParams.get('after') || '';
+    const before = url.searchParams.get('before') || '';
+    const afterTime = after ? Date.parse(`${after}T00:00:00.000Z`) : null;
+    const beforeTime = before ? Date.parse(`${before}T23:59:59.999Z`) : null;
+    const collection = url.searchParams.get('collection') || '';
+    const favoritesOnly = url.searchParams.get('favorites') === '1';
+    const filtered = files.filter((file) => {
+      const modifiedTime = Date.parse(file.modifiedAt);
+      if (type && file.type !== type) return false;
+      if (platform && file.platform !== platform) return false;
+      if (afterTime !== null && Number.isFinite(afterTime) && modifiedTime < afterTime) return false;
+      if (beforeTime !== null && Number.isFinite(beforeTime) && modifiedTime > beforeTime) return false;
+      if (favoritesOnly && !file.favorite) return false;
+      if (collection && !file.collectionIds.includes(collection)) return false;
+      if (query && ![file.relativePath, file.author, file.sourceUrl, file.platform].some((value) => String(value || '').toLowerCase().includes(query))) return false;
+      return true;
+    });
+    const limit = Math.min(1000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '500', 10) || 500));
+    return {
+      ok: true,
+      files: filtered.slice(0, limit),
+      stats: {
+        total: filtered.length,
+        images: filtered.filter((file) => file.type === 'image').length,
+        videos: filtered.filter((file) => file.type === 'video').length,
+        indexedTotal: snapshot.files.length,
+        indexedAt: snapshot.indexedAt,
+        scannedRoots: snapshot.scanStats?.scannedRoots || 0,
+        skippedRoots: snapshot.scanStats?.skippedRoots || [],
+        truncated: Boolean(snapshot.scanStats?.truncated),
+      },
+      collections: snapshot.collections,
     };
   }
 
@@ -901,6 +960,9 @@ export async function createRednoteApp(options = {}) {
     }
 
     await unlink(candidate);
+    const storeSnapshot = mediaLibraryStore.snapshot();
+    const deletedId = `${rootId}:${relativePath}`;
+    await mediaLibraryStore.replaceIndex(storeSnapshot.files.filter((file) => file.id !== deletedId), storeSnapshot.scanStats);
     sendJson(request, response, 200, { ok: true, deleted: relativePath });
   }
 
@@ -1241,6 +1303,7 @@ export async function createRednoteApp(options = {}) {
         configPath: settings.appConfigPath,
         statePath: settings.appStatePath,
         jobStorePath: settings.jobStorePath,
+        mediaLibraryStorePath: settings.mediaLibraryStorePath,
       },
       jobs: {
         concurrency: settings.jobQueueConcurrency,
@@ -1399,6 +1462,7 @@ export async function createRednoteApp(options = {}) {
       path.dirname(settings.appConfigPath),
       path.dirname(settings.appStatePath),
       path.dirname(settings.jobStorePath),
+      path.dirname(settings.mediaLibraryStorePath),
     ])) {
       await mkdir(targetDir, { recursive: true });
     }
