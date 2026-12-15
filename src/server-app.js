@@ -760,15 +760,15 @@ export async function createRednoteApp(options = {}) {
   }
 
   async function handleJobItem(request, response, url) {
-    const jobId = url.pathname.slice('/api/jobs/'.length);
+    const retryRequest = request.method === 'POST' && url.pathname.endsWith('/retry');
+    const jobId = url.pathname.slice('/api/jobs/'.length, retryRequest ? -'/retry'.length : undefined);
     if (!jobId || jobId.includes('/')) {
       sendJson(request, response, 404, { ok: false, error: 'Job not found.' });
       return;
     }
 
-    if (request.method === 'POST' && url.pathname.endsWith('/retry')) {
-      const originalId = url.pathname.slice('/api/jobs/'.length, -'/retry'.length);
-      const original = jobQueue.get(originalId);
+    if (retryRequest) {
+      const original = jobQueue.get(jobId);
       if (!original) {
         sendJson(request, response, 404, { ok: false, error: 'Job not found.' });
         return;
