@@ -101,10 +101,10 @@ Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The 
 The web UI includes a Library tab for browsing media already stored on the server. It scans the configured download directory and the external Douyin output directory without moving or copying files.
 
 The authenticated endpoints require `X-Admin-Token`:
-- `GET /api/library`: list indexed media. Supports `q` (filename/path search), `type=image|video`, and `limit` (maximum 1,000 returned records; scan is capped at 5,000 files).
+- `GET /api/library`: list indexed media. Supports `q` (filename/path/author/source search), `type=image|video`, `platform=xhs|x|douyin|unknown`, date bounds `after=YYYY-MM-DD` / `before=YYYY-MM-DD`, and `limit` (maximum 1,000 returned records; scan is capped at 5,000 indexed media files / 20,000 inspected files).
 - `POST /api/library/delete`: delete a regular file by its configured root ID (`downloads` or `douyin`) and relative path. The server resolves and validates the target against the selected root; paths outside the media roots and symbolic links are rejected.
 
-The library currently indexes common image and video extensions, shows previews, file size and modification time, and links files to a source job when that job's output directory is known. Local video previews support HTTP byte ranges for seeking.
+The library currently indexes common image and video extensions, shows previews, file size, modification time, author and source platform when available, and links files to a source job when that job's output directory is known. Local video previews support HTTP byte ranges for seeking.
 
 ## Environment Variables
 
