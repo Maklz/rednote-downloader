@@ -603,6 +603,37 @@ test('downloadMedia stops streams that exceed the configured per-file size limit
   }
 });
 
+test('downloadMedia rejects oversized Content-Length before writing a file', async () => {
+  const originalFetch = global.fetch;
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-download-declared-size-'));
+
+  global.fetch = async () => new Response(new Uint8Array([1, 2, 3, 4, 5]), {
+    status: 200,
+    headers: {
+      'Content-Length': '5',
+      'Content-Type': 'video/mp4',
+    },
+  });
+
+  try {
+    await assert.rejects(
+      downloadMedia(
+        [{ index: 1, type: 'video', url: 'https://video.twimg.com/demo/declared-oversized.mp4' }],
+        'Declared size limit',
+        'note-declared-size',
+        tempDir,
+        { noteDescription: 'declared-size-test', maxBytes: 3, retryCount: 0 },
+      ),
+      /exceeds configured maximum size of 3 bytes/,
+    );
+    const outputDir = path.join(tempDir, 'declared-size-test_note-declared-size');
+    assert.deepEqual(await readdir(outputDir), []);
+  } finally {
+    global.fetch = originalFetch;
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('downloadMedia assigns unique indexed filenames to multiple videos in the same post', async () => {
   const originalFetch = global.fetch;
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-download-'));
