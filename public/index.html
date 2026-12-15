@@ -25,6 +25,7 @@
         <nav class="tabs topbar-tabs" aria-label="主功能标签" data-i18n-aria-label="tabs.aria">
           <button class="tab-button active" type="button" data-tab="resolve" data-i18n="tabs.resolve">解析下载</button>
           <button class="tab-button" type="button" data-tab="jobs" data-i18n="tabs.jobs">任务队列</button>
+          <button class="tab-button" type="button" data-tab="library" data-i18n="tabs.library">媒体库</button>
           <button class="tab-button" type="button" data-tab="telegram">Telegram</button>
           <button class="tab-button" type="button" data-tab="diagnostics" data-i18n="tabs.diagnostics">诊断</button>
         </nav>
@@ -199,6 +200,36 @@
             </label>
           </div>
           <div id="jobs-list" class="job-list" aria-live="polite"></div>
+        </section>
+      </section>
+
+      <section id="tab-library" class="tab-panel">
+        <section class="card section-card">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Personal Media Hub</p>
+              <h2 data-i18n="library.title">媒体库</h2>
+              <p class="section-note" data-i18n="library.note">浏览服务器已下载的图片和视频。文件保留在原有下载目录。</p>
+            </div>
+            <button id="refresh-library-button" type="button" class="button" data-i18n="library.refresh">刷新媒体库</button>
+          </div>
+          <div id="library-stats" class="diagnostics-grid"></div>
+          <div class="library-toolbar">
+            <label class="field library-search">
+              <span data-i18n="library.search">搜索文件名或路径</span>
+              <input id="library-search" type="search" maxlength="200" placeholder="Search media...">
+            </label>
+            <label class="field library-type">
+              <span data-i18n="library.type">Тип</span>
+              <select id="library-type">
+                <option value="" data-i18n="library.all">Все файлы</option>
+                <option value="image" data-i18n="library.images">Изображения</option>
+                <option value="video" data-i18n="library.videos">Видео</option>
+              </select>
+            </label>
+          </div>
+          <p id="library-status" class="status" aria-live="polite"></p>
+          <div id="library-grid" class="library-grid" aria-live="polite"></div>
         </section>
       </section>
 
