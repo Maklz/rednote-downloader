@@ -10,7 +10,7 @@ function normalizeCollectionName(value) {
 
 function normalizeStore(value) {
   if (!value || typeof value !== 'object' || value.version !== STORE_VERSION) {
-    return { version: STORE_VERSION, collections: [], items: {} };
+    return { version: STORE_VERSION, collections: [], items: {}, files: [], indexedAt: null, scanStats: null };
   }
   return {
     version: STORE_VERSION,
@@ -20,6 +20,9 @@ function normalizeStore(value) {
     items: value.items && typeof value.items === 'object' && !Array.isArray(value.items)
       ? value.items
       : {},
+    files: Array.isArray(value.files) ? value.files : [],
+    indexedAt: typeof value.indexedAt === 'string' ? value.indexedAt : null,
+    scanStats: value.scanStats && typeof value.scanStats === 'object' ? value.scanStats : null,
   };
 }
 
@@ -64,6 +67,19 @@ export class PersistentMediaLibraryStore {
     });
     this.writeChain = run.catch(() => {});
     return run;
+  }
+
+  async replaceIndex(files, scanStats) {
+    return this.mutate((data) => {
+      data.files = Array.isArray(files) ? files : [];
+      data.indexedAt = new Date().toISOString();
+      data.scanStats = scanStats && typeof scanStats === 'object' ? scanStats : null;
+      const activeIds = new Set(data.files.map((file) => file.id));
+      for (const id of Object.keys(data.items)) {
+        if (!activeIds.has(id)) delete data.items[id];
+      }
+      return { indexedAt: data.indexedAt, total: data.files.length };
+    });
   }
 
   getItem(id) {
