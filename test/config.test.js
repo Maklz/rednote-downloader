@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import {
   getAppConfigPath,
   getAppStatePath,
@@ -64,6 +64,24 @@ test('getPublicConfig masks stored telegram token', () => {
   assert.match(result.telegram.botTokenMasked, /^1234\*\*\*cdef$/);
   assert.equal(result.openclaw, undefined);
   assert.equal(result.hermes, undefined);
+});
+
+test('saved config and state files are private on POSIX systems', async () => {
+  if (process.platform === 'win32') {
+    return;
+  }
+
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'rednote-private-config-'));
+  const configPath = path.join(tempRoot, 'config', '.rednote-config.json');
+  const statePath = path.join(tempRoot, 'config', '.rednote-state.json');
+
+  const { saveAppConfig, saveAppState } = await import('../src/config.js');
+  await saveAppConfig(configPath, { telegram: { botToken: 'secret-token' } });
+  await saveAppState(statePath, { telegram: { updateOffset: 12 } });
+
+  assert.equal((await stat(configPath)).mode & 0o777, 0o600);
+  assert.equal((await stat(statePath)).mode & 0o777, 0o600);
+  assert.equal((await stat(path.dirname(configPath))).mode & 0o777, 0o700);
 });
 
 test('sanitizeAppState keeps a non-negative telegram offset', () => {
