@@ -837,8 +837,6 @@ export async function createRednoteApp(options = {}) {
               author,
               size: fileStat.size,
               modifiedAt,
-              url: `/api/media?${new URLSearchParams({ path: absolutePath, filename: entry.name, inline: '1' })}`,
-              downloadUrl: `/api/media?${new URLSearchParams({ path: absolutePath, filename: entry.name })}`,
               jobId: matchingJob?.id || null,
               sourceUrl,
             });
@@ -934,6 +932,49 @@ export async function createRednoteApp(options = {}) {
       },
       collections: snapshot.collections,
     };
+  }
+
+  async function handleMediaLibraryItemUpdate(request, response, itemId) {
+    const body = await readJsonBody(request);
+    if (!itemId || itemId.length > 2000) {
+      sendJson(request, response, 400, { ok: false, error: 'A valid media item ID is required.' });
+      return;
+    }
+    const snapshot = mediaLibraryStore.snapshot();
+    if (!snapshot.files.some((file) => file.id === itemId)) {
+      sendJson(request, response, 404, { ok: false, error: 'Media item not found. Refresh the library index.' });
+      return;
+    }
+    if (body?.favorite !== undefined && typeof body.favorite !== 'boolean') {
+      sendJson(request, response, 400, { ok: false, error: 'favorite must be a boolean.' });
+      return;
+    }
+    if (body?.collectionIds !== undefined && (!Array.isArray(body.collectionIds)
+      || body.collectionIds.some((value) => typeof value !== 'string'))) {
+      sendJson(request, response, 400, { ok: false, error: 'collectionIds must be an array of collection IDs.' });
+      return;
+    }
+    const metadata = await mediaLibraryStore.setItem(itemId, body);
+    sendJson(request, response, 200, { ok: true, metadata });
+  }
+
+  async function handleMediaLibraryCollectionCreate(request, response) {
+    const body = await readJsonBody(request);
+    try {
+      const collection = await mediaLibraryStore.createCollection(body?.name);
+      sendJson(request, response, 201, { ok: true, collection });
+    } catch (error) {
+      sendJson(request, response, 400, { ok: false, error: error.message });
+    }
+  }
+
+  async function handleMediaLibraryCollectionDelete(request, response, collectionId) {
+    if (!collectionId || collectionId.length > 100) {
+      sendJson(request, response, 400, { ok: false, error: 'A valid collection ID is required.' });
+      return;
+    }
+    await mediaLibraryStore.deleteCollection(collectionId);
+    sendJson(request, response, 200, { ok: true });
   }
 
   async function deleteMediaLibraryFile(request, response) {
@@ -1394,6 +1435,27 @@ export async function createRednoteApp(options = {}) {
         sendJson(request, response, 200, await listMediaLibrary(url), {
           'Cache-Control': 'no-store',
         });
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/library/collections') {
+        await mediaLibraryStore.load();
+        sendJson(request, response, 200, { ok: true, collections: mediaLibraryStore.listCollections() });
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/library/collections') {
+        await handleMediaLibraryCollectionCreate(request, response);
+        return;
+      }
+
+      if (request.method === 'DELETE' && url.pathname.startsWith('/api/library/collections/')) {
+        await handleMediaLibraryCollectionDelete(request, response, decodeURIComponent(url.pathname.slice('/api/library/collections/'.length)));
+        return;
+      }
+
+      if (request.method === 'PATCH' && url.pathname.startsWith('/api/library/items/')) {
+        await handleMediaLibraryItemUpdate(request, response, decodeURIComponent(url.pathname.slice('/api/library/items/'.length)));
         return;
       }
 
