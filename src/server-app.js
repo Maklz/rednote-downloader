@@ -756,6 +756,11 @@ export async function createRednoteApp(options = {}) {
   async function listMediaLibrary(url) {
     const query = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
     const type = url.searchParams.get('type') || '';
+    const platformFilter = url.searchParams.get('platform') || '';
+    const after = url.searchParams.get('after') || '';
+    const before = url.searchParams.get('before') || '';
+    const afterTime = /^\\d{4}-\\d{2}-\\d{2}$/.test(after) ? Date.parse(`${after}T00:00:00.000Z`) : null;
+    const beforeTime = /^\\d{4}-\\d{2}-\\d{2}$/.test(before) ? Date.parse(`${before}T23:59:59.999Z`) : null;
     const limit = Math.min(1000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '500', 10) || 500));
     const roots = getMediaLibraryRoots();
     const jobs = jobQueue.list({ limit: settings.jobHistoryLimit });
@@ -804,15 +809,34 @@ export async function createRednoteApp(options = {}) {
             ? 'image'
             : 'video';
           if (type && type !== mediaType) continue;
-          if (query && !relativePath.toLowerCase().includes(query)) continue;
 
           try {
             const fileStat = await lstat(absolutePath);
             if (!fileStat.isFile() || fileStat.isSymbolicLink()) continue;
+            const modifiedAt = fileStat.mtime.toISOString();
+            const modifiedTime = fileStat.mtime.getTime();
+            if (afterTime !== null && Number.isFinite(afterTime) && modifiedTime < afterTime) continue;
+            if (beforeTime !== null && Number.isFinite(beforeTime) && modifiedTime > beforeTime) continue;
             const matchingJob = jobs.find((job) => {
               const outputDir = job.result?.download?.outputDir;
               return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
             });
+            const sourceUrl = matchingJob?.payload?.input || null;
+            const author = matchingJob?.result?.note?.author?.nickname
+              || matchingJob?.result?.note?.author?.name
+              || '';
+            let platform = root.id === 'douyin' ? 'douyin' : 'unknown';
+            try {
+              const hostname = new URL(sourceUrl).hostname.toLowerCase();
+              if (hostname.includes('xiaohongshu') || hostname === 'xhslink.com') platform = 'xhs';
+              else if (hostname === 'x.com' || hostname.endsWith('.x.com') || hostname.includes('twitter.com')) platform = 'x';
+              else if (hostname.includes('douyin.com')) platform = 'douyin';
+            } catch {
+              // External downloads without a source URL retain their root-derived platform.
+            }
+            if (platformFilter && platformFilter !== platform) continue;
+            if (query && ![relativePath, author, sourceUrl, platform].some((value) => String(value || '').toLowerCase().includes(query))) continue;
+
             files.push({
               id: `${root.id}:${relativePath}`,
               root: root.id,
@@ -821,12 +845,14 @@ export async function createRednoteApp(options = {}) {
               name: entry.name,
               extension,
               type: mediaType,
+              platform,
+              author,
               size: fileStat.size,
-              modifiedAt: fileStat.mtime.toISOString(),
+              modifiedAt,
               url: `/api/media?${new URLSearchParams({ path: absolutePath, filename: entry.name, inline: '1' })}`,
               downloadUrl: `/api/media?${new URLSearchParams({ path: absolutePath, filename: entry.name })}`,
               jobId: matchingJob?.id || null,
-              sourceUrl: matchingJob?.payload?.input || null,
+              sourceUrl,
             });
           } catch {
             // A file can disappear between directory enumeration and stat.
