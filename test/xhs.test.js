@@ -499,6 +499,7 @@ test('fetchMediaResponse keeps its timeout active while the response body is bei
     );
   };
 
+  const keepAlive = setTimeout(() => {}, 100);
   try {
     const result = await fetchMediaResponse('https://ci.xiaohongshu.com/demo.jpg', {
       timeoutMs: 10,
@@ -507,6 +508,7 @@ test('fetchMediaResponse keeps its timeout active while the response body is bei
     await assert.rejects(result.response.arrayBuffer(), /media body aborted/);
     assert.equal(capturedSignal.aborted, true);
   } finally {
+    clearTimeout(keepAlive);
     global.fetch = originalFetch;
   }
 });
