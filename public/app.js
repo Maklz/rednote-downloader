@@ -119,7 +119,7 @@ const TRANSLATIONS = {
     'results.errors.title': '以下链接处理失败：',
     'footer.aria': '项目元信息',
     'footer.openSource': '开源',
-    'error.adminTokenRequired': '当前实例启用了管理令牌，页面内不再提供录入入口。请通过 API Header 访问，或关闭 REDNOTE_ADMIN_TOKEN。',
+    'error.adminTokenRequired': '请输入服务器配置的管理令牌。令牌仅保存在当前浏览器会话中。',
     'error.requestFailed': '请求失败',
     'error.proxyDownloadFailed': '代理下载失败',
     'error.proxyDownloadFailedStatus': '代理下载失败 ({status})',
@@ -247,7 +247,7 @@ const TRANSLATIONS = {
     'results.errors.title': 'The following inputs failed:',
     'footer.aria': 'Project metadata',
     'footer.openSource': 'Open Source',
-    'error.adminTokenRequired': 'This instance requires an admin token. The UI no longer exposes a token input, so use the API header or disable REDNOTE_ADMIN_TOKEN.',
+    'error.adminTokenRequired': 'Enter the admin token configured on the server. It is stored only for this browser session.',
     'error.requestFailed': 'Request failed',
     'error.proxyDownloadFailed': 'Proxy download failed',
     'error.proxyDownloadFailedStatus': 'Proxy download failed ({status})',
@@ -403,15 +403,47 @@ function switchTab(tabId) {
   });
 }
 
+const ADMIN_TOKEN_SESSION_KEY = 'rednote-admin-token';
+
 async function fetchJson(url, options) {
   const requestOptions = options ? { ...options } : {};
   requestOptions.headers = new Headers(requestOptions.headers || {});
 
-  const response = await fetch(url, requestOptions);
-  const data = await response.json().catch(() => null);
+  let adminToken = '';
+  try {
+    adminToken = window.sessionStorage.getItem(ADMIN_TOKEN_SESSION_KEY) || '';
+  } catch {
+    // Session storage can be unavailable in hardened browser contexts.
+  }
+  if (adminToken) {
+    requestOptions.headers.set('X-Admin-Token', adminToken);
+  }
+
+  let response = await fetch(url, requestOptions);
+  let data = await response.json().catch(() => null);
+
+  if (response.status === 401 && !/admin access is not configured/i.test(data?.error || '')) {
+    const enteredToken = window.prompt(t('error.adminTokenRequired'));
+    if (enteredToken?.trim()) {
+      adminToken = enteredToken.trim();
+      requestOptions.headers.set('X-Admin-Token', adminToken);
+      try {
+        window.sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, adminToken);
+      } catch {
+        // Keep the token in memory for this request if session storage is blocked.
+      }
+      response = await fetch(url, requestOptions);
+      data = await response.json().catch(() => null);
+    }
+  }
 
   if (response.status === 401) {
-    throw new Error(t('error.adminTokenRequired'));
+    try {
+      window.sessionStorage.removeItem(ADMIN_TOKEN_SESSION_KEY);
+    } catch {
+      // Ignore unavailable session storage.
+    }
+    throw new Error(data?.error || t('error.adminTokenRequired'));
   }
 
   if (!response.ok || !data?.ok) {
