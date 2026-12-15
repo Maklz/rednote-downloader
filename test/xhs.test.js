@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
@@ -599,6 +599,7 @@ test('downloadMedia stops streams that exceed the configured per-file size limit
     assert.deepEqual(await readdir(outputDir), []);
   } finally {
     global.fetch = originalFetch;
+    await rm(tempDir, { recursive: true, force: true });
   }
 });
 
