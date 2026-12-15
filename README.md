@@ -73,12 +73,14 @@
 媒体索引和用户元数据默认持久化到 `/data/config/media-library.json`（可通过 `MEDIA_LIBRARY_STORE_PATH` 修改）。打开媒体库时会复用已保存的索引；点击“刷新媒体库”才会重新扫描配置目录。展示文件前会核对缓存文件是否仍存在且元数据未变化。
 
 以下管理接口需要 `X-Admin-Token`：
-- `GET /api/library`: 获取媒体文件列表；添加 `refresh=1` 可重建文件系统索引；添加 `favorites=1`、`duplicates=1` 或 `collection=<id>` 可按收藏元数据和重复文件筛选。支持 `q`（文件名/路径/作者/来源搜索）、`type=image|video`、`platform=xhs|x|douyin|unknown`、日期范围 `after=YYYY-MM-DD` / `before=YYYY-MM-DD`，以及 `limit`（最多返回 1,000 条；最多索引 5,000 个媒体文件、检查 20,000 个普通文件）。
+- `GET /api/library`: 获取媒体文件列表；添加 `refresh=1` 可重建文件系统索引；添加 `favorites=1`、`duplicates=1` 或 `collection=<id>` 可按收藏元数据和重复文件筛选。支持 `q`（文件名/路径/作者/来源搜索）、`type=image|video`、`platform=xhs|x|douyin|unknown`、日期范围 `after=YYYY-MM-DD` / `before=YYYY-MM-DD`，以及 `limit`、`offset`、`sort=modifiedAt|name|size`、`order=asc|desc`（网页每页加载 48 条；API 的 limit 最大为 100）。最多索引 5,000 个媒体文件、检查 20,000 个普通文件。
 - `GET /api/library/collections`、`POST /api/library/collections`、`DELETE /api/library/collections/{id}`：查看、创建和删除收藏集。
 - `PATCH /api/library/items/{id}`：更新媒体项目的 `favorite` 和 `collectionIds`。
+- `GET /api/library/thumbnail?id=<media-id>`：为已索引视频生成或返回缓存的 JPEG 缩略图。需要 FFmpeg；Docker 镜像已包含。
+- `POST /api/library/bulk`：对 1–100 个媒体 ID 执行 `favorite`、`collection` 或 `delete` 批量操作。批量删除会先验证所有文件，再执行删除。
 - `POST /api/library/delete`: 根据媒体根目录 ID（`downloads` 或 `douyin`）和相对路径删除普通文件。服务端会校验真实路径必须位于所选媒体目录内，并拒绝目录穿越和符号链接。
 
-当前索引常见图片、视频格式，展示预览、文件大小、修改时间、作者和来源平台（可获取时）；如果任务记录中包含对应输出目录，还会关联原始任务。收藏和收藏集独立于媒体文件保存，服务重启后仍然保留。刷新时会为不超过 256 MiB 的文件计算 SHA-256，识别内容完全相同的文件；更大的文件仍会索引，但不参与哈希。未变化的文件会复用已保存的哈希。服务器本地视频预览支持 HTTP Range，便于拖动播放进度。
+当前索引常见图片、视频格式，展示预览、文件大小、修改时间、作者和来源平台（可获取时）；如果任务记录中包含对应输出目录，还会关联原始任务。收藏和收藏集独立于媒体文件保存，服务重启后仍然保留。刷新时会为不超过 256 MiB 的文件计算 SHA-256，识别内容完全相同的文件；更大的文件仍会索引，但不参与哈希。未变化的文件会复用已保存的哈希。媒体库界面支持图片/视频全屏查看、服务端生成视频缩略图、排序、分页、多选、批量收藏、批量加入收藏集和批量删除。视频缩略图默认缓存到 `/data/config/media-thumbnails`（可用 `MEDIA_THUMBNAIL_DIR` 修改），源文件大小或修改时间变化后会重新生成。Docker 镜像已安装 FFmpeg；本地运行需要将 FFmpeg 放入 PATH，或配置 `FFMPEG_PATH`。服务器本地视频预览支持 HTTP Range，便于拖动播放进度。
 
 ### `GET /api/media`
 
