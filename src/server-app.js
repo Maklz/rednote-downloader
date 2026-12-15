@@ -1546,6 +1546,7 @@ export async function createRednoteApp(options = {}) {
         statePath: settings.appStatePath,
         jobStorePath: settings.jobStorePath,
         mediaLibraryStorePath: settings.mediaLibraryStorePath,
+        mediaThumbnailDir: settings.mediaThumbnailDir,
       },
       jobs: {
         concurrency: settings.jobQueueConcurrency,
