@@ -766,6 +766,28 @@ export async function createRednoteApp(options = {}) {
       return;
     }
 
+    if (request.method === 'POST' && url.pathname.endsWith('/retry')) {
+      const originalId = url.pathname.slice('/api/jobs/'.length, -'/retry'.length);
+      const original = jobQueue.get(originalId);
+      if (!original) {
+        sendJson(request, response, 404, { ok: false, error: 'Job not found.' });
+        return;
+      }
+      if (!['failed', 'cancelled'].includes(original.status)) {
+        sendJson(request, response, 409, {
+          ok: false,
+          error: `Only failed or cancelled jobs can be retried (current status: ${original.status}).`,
+        });
+        return;
+      }
+      const job = await jobQueue.enqueue(original.payload);
+      sendJson(request, response, 202, { ok: true, job }, {
+        Location: `/api/jobs/${job.id}`,
+        'Cache-Control': 'no-store',
+      });
+      return;
+    }
+
     if (request.method === 'GET') {
       const job = jobQueue.get(jobId);
       sendJson(request, response, job ? 200 : 404, job
@@ -1114,7 +1136,7 @@ export async function createRednoteApp(options = {}) {
       }
 
       if (url.pathname.startsWith('/api/jobs/')) {
-        if (request.method === 'GET' || request.method === 'DELETE') {
+        if (request.method === 'GET' || request.method === 'DELETE' || request.method === 'POST') {
           await handleJobItem(request, response, url);
           return;
         }
