@@ -18,6 +18,7 @@ import {
 } from './xhs.js';
 import { buildExternalDouyinConfig, isExternalDouyinConfigured } from './douyin-external.js';
 import { TelegramBotRunner, parseAllowedChatIds } from './telegram.js';
+import { PersistentJobQueue } from './job-queue.js';
 import {
   getAppConfigPath,
   getAppStatePath,
@@ -40,6 +41,7 @@ const ADMIN_PATHS = new Set([
   '/api/config',
   '/api/telegram/status',
   '/api/diagnostics',
+  '/api/jobs',
 ]);
 
 const DEFAULT_STATIC_ROUTES = new Map([
@@ -352,6 +354,9 @@ export function buildServerOptions(options = {}) {
     batchResolveConcurrency: normalizePositiveInt(options.batchResolveConcurrency ?? env.BATCH_RESOLVE_CONCURRENCY, 3),
     mediaDownloadConcurrency: normalizePositiveInt(options.mediaDownloadConcurrency ?? env.MEDIA_DOWNLOAD_CONCURRENCY, 3),
     resolveRequestConcurrency: normalizePositiveInt(options.resolveRequestConcurrency ?? env.RESOLVE_REQUEST_CONCURRENCY, DEFAULT_RESOLVE_REQUEST_CONCURRENCY),
+    jobStorePath: path.resolve(options.jobStorePath || env.JOB_STORE_PATH || path.join(path.dirname(appConfigPath), 'jobs.json')),
+    jobQueueConcurrency: normalizePositiveInt(options.jobQueueConcurrency ?? env.JOB_QUEUE_CONCURRENCY, 2),
+    jobHistoryLimit: normalizePositiveInt(options.jobHistoryLimit ?? env.JOB_HISTORY_LIMIT, 500),
     maxMediaFileBytes: normalizePositiveInt(options.maxMediaFileBytes ?? env.MAX_MEDIA_FILE_BYTES, 1024 * 1024 * 1024),
     douyinDownloaderOutputDir: buildExternalDouyinConfig(env).outputDir,
     staticRoutes: options.staticRoutes || DEFAULT_STATIC_ROUTES,
@@ -437,7 +442,7 @@ export async function createRednoteApp(options = {}) {
   }
 
   function isAdminPath(pathname) {
-    return ADMIN_PATHS.has(pathname);
+    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/');
   }
 
   function isAdminAuthorized(request) {
@@ -678,6 +683,107 @@ export async function createRednoteApp(options = {}) {
         external: downloaded.external,
       },
     };
+  }
+
+  const jobQueue = new PersistentJobQueue({
+    filePath: settings.jobStorePath,
+    concurrency: settings.jobQueueConcurrency,
+    maxJobs: settings.jobHistoryLimit,
+    processor: async (payload) => {
+      const inputs = extractAllUrlsImpl(payload.input);
+      if (inputs.length !== 1) {
+        throw new Error('Each queued job must contain exactly one supported media URL.');
+      }
+      return resolveInputResult(inputs[0], {}, payload.download !== false);
+    },
+    onError(error, job) {
+      settings.log.error(`[jobs] job ${job.id} failed`, error);
+    },
+  });
+
+  async function handleJobCreate(request, response) {
+    const body = await readJsonBody(request);
+    const input = typeof body.input === 'string' ? body.input.trim() : '';
+    if (!input) {
+      sendJson(request, response, 400, {
+        ok: false,
+        error: 'Missing required `input` string.',
+      });
+      return;
+    }
+    if (input.length > 10000) {
+      sendJson(request, response, 413, {
+        ok: false,
+        error: 'Job input exceeds the 10000 character limit.',
+      });
+      return;
+    }
+
+    const job = await jobQueue.enqueue({
+      input,
+      download: body.download !== false,
+    });
+    sendJson(request, response, 202, {
+      ok: true,
+      job,
+    }, {
+      Location: `/api/jobs/${job.id}`,
+      'Cache-Control': 'no-store',
+    });
+  }
+
+  async function handleJobsList(request, response, url) {
+    const status = url.searchParams.get('status') || undefined;
+    const validStatuses = new Set(['queued', 'running', 'completed', 'failed', 'cancelled']);
+    if (status && !validStatuses.has(status)) {
+      sendJson(request, response, 400, {
+        ok: false,
+        error: 'Unsupported job status filter.',
+      });
+      return;
+    }
+    const limit = Number.parseInt(url.searchParams.get('limit') || '100', 10);
+    sendJson(request, response, 200, {
+      ok: true,
+      jobs: jobQueue.list({ status, limit }),
+      stats: jobQueue.getStats(),
+    }, {
+      'Cache-Control': 'no-store',
+    });
+  }
+
+  async function handleJobItem(request, response, url) {
+    const jobId = url.pathname.slice('/api/jobs/'.length);
+    if (!jobId || jobId.includes('/')) {
+      sendJson(request, response, 404, { ok: false, error: 'Job not found.' });
+      return;
+    }
+
+    if (request.method === 'GET') {
+      const job = jobQueue.get(jobId);
+      sendJson(request, response, job ? 200 : 404, job
+        ? { ok: true, job }
+        : { ok: false, error: 'Job not found.' }, {
+        'Cache-Control': 'no-store',
+      });
+      return;
+    }
+
+    if (request.method === 'DELETE') {
+      const cancelled = await jobQueue.cancel(jobId);
+      if (cancelled) {
+        sendJson(request, response, 200, { ok: true, job: cancelled });
+        return;
+      }
+      const existing = jobQueue.get(jobId);
+      sendJson(request, response, existing ? 409 : 404, {
+        ok: false,
+        error: existing
+          ? `Job cannot be cancelled while it is ${existing.status}.`
+          : 'Job not found.',
+        job: existing,
+      });
+    }
   }
 
   async function handleResolve(request, response, url) {
@@ -985,6 +1091,23 @@ export async function createRednoteApp(options = {}) {
         return;
       }
 
+      if (request.method === 'POST' && url.pathname === '/api/jobs') {
+        await handleJobCreate(request, response);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/jobs') {
+        await handleJobsList(request, response, url);
+        return;
+      }
+
+      if (url.pathname.startsWith('/api/jobs/')) {
+        if (request.method === 'GET' || request.method === 'DELETE') {
+          await handleJobItem(request, response, url);
+          return;
+        }
+      }
+
       if ((request.method === 'GET' || request.method === 'POST') && url.pathname === '/api/resolve') {
         await handleResolve(request, response, url);
         return;
@@ -1063,6 +1186,7 @@ export async function createRednoteApp(options = {}) {
 
   async function start() {
     await ensureDirectories();
+    await jobQueue.initialize();
     await applyTelegramRuntime();
 
     if (server.listening) {
@@ -1084,6 +1208,8 @@ export async function createRednoteApp(options = {}) {
       server.listen(settings.port, settings.host);
     });
 
+    await jobQueue.start();
+
     if (options.logStartup !== false) {
       logStartup();
     }
@@ -1098,20 +1224,20 @@ export async function createRednoteApp(options = {}) {
     }
     telegramRuntimeConfig = null;
 
-    if (!server.listening) {
-      return;
+    if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+
+          resolve();
+        });
+      });
     }
 
-    await new Promise((resolve, reject) => {
-      server.close((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        resolve();
-      });
-    });
+    await jobQueue.stop();
   }
 
   function getOrigin() {
@@ -1134,6 +1260,7 @@ export async function createRednoteApp(options = {}) {
         appConfig,
         appState,
         telegramRuntimeConfig,
+        jobs: jobQueue.getStats(),
         legacyMigration,
         migratedLegacyDownloads,
       };
