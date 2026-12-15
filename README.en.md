@@ -25,7 +25,7 @@ Starting with `v0.2.23`, the Docker image bundles the REST mode of `jiji262/douy
 
 ## Quick Start
 
-For Docker deployments, copy `.env.example` to `.env` and set a unique `REDNOTE_ADMIN_TOKEN` before starting. Administrative endpoints fail closed when the token is missing; the web UI prompts for it when protected settings are opened. Telegram requires `TELEGRAM_ALLOWED_CHAT_IDS` and stays disabled until an allowlist is configured. Never commit your real `.env` file.
+For Docker deployments, copy `.env.example` to `.env` and set a unique `REDNOTE_ADMIN_TOKEN` before starting. Administrative endpoints, including `/api/jobs`, fail closed when the token is missing; the web UI prompts for it when protected settings are opened. Telegram requires `TELEGRAM_ALLOWED_CHAT_IDS` and stays disabled until an allowlist is configured. Never commit your real `.env` file.
 
 ```bash
 cp .env.example .env
@@ -82,6 +82,17 @@ DOUYIN_DOWNLOADER_BASE_URL=http://host.docker.internal:8000
 DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 ```
 
+## Persistent Media Jobs
+
+All `/api/jobs` endpoints require the `X-Admin-Token` header.
+
+- `POST /api/jobs`: enqueue one media URL/share text. JSON body: `{ "input": "https://...", "download": true }`. Returns HTTP `202` and a job ID.
+- `GET /api/jobs`: list job history and queue statistics; supports `status=queued|running|completed|failed|cancelled` and `limit` query parameters.
+- `GET /api/jobs/{id}`: inspect one job.
+- `DELETE /api/jobs/{id}`: cancel a job that has not started. Running jobs are not forcefully interrupted.
+
+Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The queue runs up to two jobs concurrently by default. Records are stored at `/data/config/jobs.json`; queued and interrupted jobs are recovered after a container restart. The default history limit is 500 records.
+
 ## Environment Variables
 
 - `HOST`: bind address, default `0.0.0.0` in Docker.
@@ -119,9 +130,12 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
   rewrites the caption of the last publication in place, without re-uploading its
   media. The bot must be an
   administrator of the channel.
-- `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, and `/api/diagnostics` reject access. The UI prompts for the token and stores it only for the current browser session.
+- `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, `/api/diagnostics`, and `/api/jobs` reject access. The UI prompts for the token and stores it only for the current browser session.
 - `RESOLVE_REQUEST_CONCURRENCY`: optional maximum number of simultaneous `/api/resolve` requests, default `4`; excess requests receive HTTP `429` with `Retry-After: 2`.
 - `MAX_MEDIA_FILE_BYTES`: optional maximum size of one downloaded media file, default `1073741824` bytes (1 GiB). The limit is enforced both from `Content-Length` and while streaming when the size is unknown.
+- `JOB_QUEUE_CONCURRENCY`: optional maximum number of concurrently processed persistent jobs, default `2`.
+- `JOB_HISTORY_LIMIT`: optional maximum number of job records to retain, default `500`.
+- `JOB_STORE_PATH`: optional path to the persistent job JSON file, default `/data/config/jobs.json`.
 - `BATCH_RESOLVE_CONCURRENCY`: optional maximum number of items resolved concurrently inside one batch, default `3`.
 - `CORS_ALLOWED_ORIGINS`: optional comma-separated list of extra allowed origins.
   Behind a reverse proxy the public origin must be listed here: `X-Forwarded-Host`
