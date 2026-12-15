@@ -432,7 +432,7 @@ async function fetchJson(url, options) {
       try {
         window.sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, adminToken);
       } catch {
-        // Keep the token in memory for this request if session storage is blocked.
+        // The in-memory copy keeps the token available for this page session.
       }
       response = await fetch(url, requestOptions);
       data = await response.json().catch(() => null);
