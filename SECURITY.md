@@ -10,6 +10,8 @@ This service is intended for personal, self-hosted use. Do not expose its HTTP p
 - All `/api/jobs` and `/api/library` endpoints require the admin token. Job payloads and results are stored under the configured job-store path (default `/data/config/jobs.json`); do not put credentials or cookies in job input.
 - The media library scans only the configured download and Douyin output roots, skips hidden entries and symlinks, and bounds recursive scanning. Deletion accepts a root ID plus a relative path, then resolves and validates the target before unlinking; it never accepts arbitrary absolute paths.
 - The persistent media index, favorites, and collection metadata are stored separately under the config directory (default `/data/config/media-library.json`) with POSIX mode `0600`. The index stores relative paths rather than absolute host paths. SHA-256 hashes are computed only for files up to 256 MiB; larger files are not read for duplicate detection.
+- Video thumbnails are generated from already-indexed media paths only, using FFmpeg arguments (not a shell command), and cached under `/data/config/media-thumbnails` by default. Keep the thumbnail cache directory private along with the rest of `/data`.
+- Bulk media operations accept at most 100 indexed IDs. Bulk deletion validates every selected target against its canonical configured root and the indexed size/mtime before unlinking; arbitrary client-supplied filesystem paths are not accepted.
 - Do not commit `.env`, Telegram bot tokens, cookies, or configuration files containing credentials.
 - Put the service behind an authenticated VPN or a reverse proxy with TLS and access control if remote access is required. Restrict inbound access to the application port at the firewall.
 
