@@ -71,6 +71,8 @@ test('admin endpoints require the configured token and only echo allowed CORS or
   const unauthorized = await requestJson(`${origin}/api/config`);
   assert.equal(unauthorized.response.status, 401);
   assert.equal(unauthorized.json.ok, false);
+  assert.match(unauthorized.json.error, /Admin token required/);
+  assert.doesNotMatch(unauthorized.json.error, /not configured/i);
 
   const allowed = await requestJson(`${origin}/api/config`, {
     headers: {
