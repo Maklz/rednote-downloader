@@ -1150,6 +1150,7 @@ export async function createRednoteApp(options = {}) {
       settings.downloadDir,
       path.dirname(settings.appConfigPath),
       path.dirname(settings.appStatePath),
+      path.dirname(settings.jobStorePath),
     ])) {
       await mkdir(targetDir, { recursive: true });
     }
