@@ -1683,6 +1683,11 @@ async function runLibraryBulkAction(action, extra = {}) {
 }
 
 async function handleLibraryAction(event) {
+  const previewButton = event.target.closest('[data-library-open]');
+  if (previewButton) {
+    await openLibraryViewer(previewButton);
+    return;
+  }
   const favoriteButton = event.target.closest('[data-library-favorite]');
   if (favoriteButton) {
     favoriteButton.disabled = true;
@@ -1898,7 +1903,7 @@ jobCreateForm.addEventListener('submit', createJob);
 refreshJobsButton.addEventListener('click', () => loadJobs().catch(() => {}));
 jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
 jobsListEl.addEventListener('click', handleJobAction);
-refreshLibraryButton.addEventListener('click', () => loadMediaLibrary({ refresh: true }).catch(() => {}));
+refreshLibraryButton.addEventListener('click', () => { libraryOffset = 0; loadMediaLibrary({ refresh: true }).catch(() => {}); });
 createLibraryCollectionButton.addEventListener('click', createMediaLibraryCollection);
 deleteLibraryCollectionButton.addEventListener('click', deleteMediaLibraryCollection);
 libraryCollectionName.addEventListener('keydown', (event) => {
@@ -1908,16 +1913,58 @@ libraryCollectionFilter.addEventListener('change', () => loadMediaLibrary().catc
 libraryFavoritesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryDuplicatesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryGridEl.addEventListener('change', (event) => {
+  const checkbox = event.target.closest('[data-library-select]');
+  if (checkbox) {
+    if (checkbox.checked) librarySelectedIds.add(checkbox.dataset.libraryId);
+    else librarySelectedIds.delete(checkbox.dataset.libraryId);
+    updateLibrarySelectionControls();
+    return;
+  }
   const select = event.target.closest('[data-library-collection]');
   if (select) updateLibraryCollection(select.dataset.libraryId).catch((error) => {
     setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
   });
 });
-libraryType.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
-libraryPlatform.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
-libraryAfter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
-libraryBefore.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
-librarySearch.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryType.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryPlatform.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryAfter.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryBefore.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryCollectionFilter.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryFavoritesOnly.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryDuplicatesOnly.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+librarySearch.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+librarySort.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+libraryPagePreviousButton.addEventListener('click', () => {
+  libraryOffset = Math.max(0, libraryOffset - LIBRARY_PAGE_SIZE);
+  loadMediaLibrary().catch(() => {});
+});
+libraryPageNextButton.addEventListener('click', () => {
+  libraryOffset += LIBRARY_PAGE_SIZE;
+  loadMediaLibrary().catch(() => {});
+});
+librarySelectPageButton.addEventListener('click', () => {
+  const visible = [...libraryGridEl.querySelectorAll('[data-library-select]')];
+  const allSelected = visible.length > 0 && visible.every((checkbox) => librarySelectedIds.has(checkbox.dataset.libraryId));
+  for (const checkbox of visible) {
+    if (allSelected) librarySelectedIds.delete(checkbox.dataset.libraryId);
+    else librarySelectedIds.add(checkbox.dataset.libraryId);
+    checkbox.checked = !allSelected;
+  }
+  updateLibrarySelectionControls();
+});
+libraryBulkFavoriteButton.addEventListener('click', () => runLibraryBulkAction('favorite', { favorite: true }));
+libraryBulkAddCollectionButton.addEventListener('click', () => {
+  if (libraryBulkCollection.value) runLibraryBulkAction('collection', { collectionId: libraryBulkCollection.value });
+});
+libraryBulkDeleteButton.addEventListener('click', () => runLibraryBulkAction('delete'));
+libraryBulkCollection.addEventListener('change', updateLibrarySelectionControls);
+libraryViewerCloseButton.addEventListener('click', () => libraryViewer.close());
+libraryViewer.addEventListener('click', (event) => {
+  if (event.target === libraryViewer) libraryViewer.close();
+});
+libraryViewer.addEventListener('close', () => {
+  libraryViewerContent.replaceChildren();
+});
 librarySearch.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') loadMediaLibrary().catch(() => {});
 });
