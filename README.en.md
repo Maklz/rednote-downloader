@@ -25,10 +25,14 @@ Starting with `v0.2.23`, the Docker image bundles the REST mode of `jiji262/douy
 
 ## Quick Start
 
+For Docker deployments, copy `.env.example` to `.env` and set a unique `REDNOTE_ADMIN_TOKEN` before starting. Administrative endpoints fail closed when the token is missing; the web UI prompts for it when protected settings are opened. Telegram requires `TELEGRAM_ALLOWED_CHAT_IDS` and stays disabled until an allowlist is configured. Never commit your real `.env` file.
+
 ```bash
-npm test
-npm start
+cp .env.example .env
+docker compose up -d
 ```
+
+For local Node.js development, set `REDNOTE_ADMIN_TOKEN` in the process environment before running `npm start`.
 
 Open:
 
@@ -97,7 +101,7 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 - `DOUYIN_DOWNLOADER_POLL_INTERVAL_MS`: optional external job poll interval, default 1500ms.
 - `TELEGRAM_ENABLED`: optional; set to `false` / `0` to disable the Telegram polling bot.
 - `TELEGRAM_BOT_TOKEN`: optional Telegram bot token.
-- `TELEGRAM_ALLOWED_CHAT_IDS`: optional allowlist of chat ids.
+- `TELEGRAM_ALLOWED_CHAT_IDS`: required to enable the Telegram bot; comma-separated allowlisted chat IDs. The bot stays disabled when empty.
 - `TELEGRAM_DELIVERY_MODE`: `document` or `preview`.
 - `TELEGRAM_TARGET_CHAT_ID`: optional channel or chat to publish to. When set, the
   bot posts only the images and videos there -- no title, no description, no link --
@@ -114,7 +118,7 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
   rewrites the caption of the last publication in place, without re-uploading its
   media. The bot must be an
   administrator of the channel.
-- `REDNOTE_ADMIN_TOKEN`: optional admin token required by protected management endpoints.
+- `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, and `/api/diagnostics` reject access. The UI prompts for the token and stores it only for the current browser session.
 - `CORS_ALLOWED_ORIGINS`: optional comma-separated list of extra allowed origins.
   Behind a reverse proxy the public origin must be listed here: `X-Forwarded-Host`
   and `X-Forwarded-Proto` are ignored when deciding whether a request is same-origin,
@@ -124,4 +128,4 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 
 - Full Chinese documentation: [README.md](README.md)
 - Docker Hub deployment guide: [DOCKER_HUB_README.en.md](DOCKER_HUB_README.en.md)
-- Releases: [GitHub Releases](https://github.com/icekale/rednote-downloader/releases)
+- Releases: [GitHub Releases](https://github.com/Maklz/rednote-downloader/releases)
