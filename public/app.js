@@ -75,6 +75,12 @@ const libraryViewer = document.querySelector('#library-viewer');
 const libraryViewerTitle = document.querySelector('#library-viewer-title');
 const libraryViewerContent = document.querySelector('#library-viewer-content');
 const libraryViewerCloseButton = document.querySelector('#library-viewer-close');
+const refreshOpsButton = document.querySelector('#refresh-ops-button');
+const createBackupButton = document.querySelector('#create-backup-button');
+const runMaintenanceButton = document.querySelector('#run-maintenance-button');
+const opsStatusEl = document.querySelector('#ops-status');
+const backupListEl = document.querySelector('#backup-list');
+const backupCountEl = document.querySelector('#backup-count');
 const diagnosticsCardsEl = document.querySelector('#diagnostics-cards');
 const diagnosticsChecksEl = document.querySelector('#diagnostics-checks');
 const diagnosticsHintsEl = document.querySelector('#diagnostics-hints');
@@ -106,6 +112,23 @@ const TRANSLATIONS = {
     'tabs.resolve': '解析下载',
     'tabs.jobs': '任务队列',
     'tabs.library': '媒体库',
+    'ops.title': 'Обслуживание и резервные копии',
+    'ops.note': 'Управление резервными копиями медиатеки и проверкой целостности.',
+    'ops.refresh': 'Обновить',
+    'ops.createBackup': 'Создать резервную копию',
+    'ops.runMaintenance': 'Запустить проверку и очистку',
+    'ops.backups': 'Резервные копии медиатеки',
+    'ops.scope': 'Копии включают индекс, коллекции и избранное, но не сами медиафайлы и секреты. Восстановление заменяет текущие метаданные.',
+    'ops.empty': 'Резервных копий пока нет.',
+    'ops.created': 'Резервная копия создана.',
+    'ops.verified': 'Контрольная сумма и структура копии корректны.',
+    'ops.restored': 'Резервная копия восстановлена. Обновите медиатеку.',
+    'ops.maintenanceDone': 'Обслуживание завершено.',
+    'ops.verify': 'Проверить',
+    'ops.restore': 'Восстановить',
+    'ops.restoreConfirm': 'Восстановить эту копию? Текущий индекс, коллекции и избранное будут заменены.',
+    'ops.bytes': 'Размер',
+    'ops.modified': 'Создана',
     'library.title': '媒体库',
     'library.note': '浏览服务器已下载的图片和视频。文件保留在原有下载目录。',
     'library.refresh': '刷新媒体库',
@@ -326,6 +349,23 @@ const TRANSLATIONS = {
     'tabs.resolve': 'Resolve',
     'tabs.jobs': 'Queue',
     'tabs.library': 'Library',
+    'ops.title': 'Maintenance & backups',
+    'ops.note': 'Manage media-library backups and integrity checks.',
+    'ops.refresh': 'Refresh',
+    'ops.createBackup': 'Create backup',
+    'ops.runMaintenance': 'Run integrity check & cleanup',
+    'ops.backups': 'Media-library backups',
+    'ops.scope': 'Backups include the index, collections and favorites, but not media binaries or secrets. Restore replaces current library metadata.',
+    'ops.empty': 'No backups yet.',
+    'ops.created': 'Backup created.',
+    'ops.verified': 'Backup checksum and schema are valid.',
+    'ops.restored': 'Backup restored. Refresh the media library.',
+    'ops.maintenanceDone': 'Maintenance completed.',
+    'ops.verify': 'Verify',
+    'ops.restore': 'Restore',
+    'ops.restoreConfirm': 'Restore this backup? The current index, collections and favorites will be replaced.',
+    'ops.bytes': 'Size',
+    'ops.modified': 'Created',
     'library.title': 'Media Library',
     'library.note': 'Browse images and videos already downloaded to the server. Files stay in their existing folders.',
     'library.refresh': 'Refresh Library',
@@ -631,7 +671,10 @@ function switchTab(tabId) {
   });
 
   if (tabId === 'jobs') loadJobs({ quiet: true }).catch(() => {});
-  if (tabId === 'library') loadMediaLibrary({ quiet: true }).catch(() => {});
+  if (tabId === 'library') {
+    loadMediaLibrary({ quiet: true }).catch(() => {});
+    loadOperationsPanel({ quiet: true }).catch(() => {});
+  }
 }
 
 const ADMIN_TOKEN_SESSION_KEY = 'rednote-admin-token';
@@ -1687,6 +1730,120 @@ function renderMediaLibrary(data) {
   updateLibrarySelectionControls();
 }
 
+async function loadOperationsPanel({ quiet = false } = {}) {
+  if (!quiet) setMessage(opsStatusEl, '');
+  try {
+    const data = await fetchJson('/api/backups');
+    const backups = Array.isArray(data.backups) ? data.backups : [];
+    backupCountEl.textContent = String(backups.length);
+    backupListEl.replaceChildren();
+    if (!backups.length) {
+      const empty = document.createElement('p');
+      empty.className = 'section-note';
+      empty.textContent = t('ops.empty');
+      backupListEl.append(empty);
+      return;
+    }
+    for (const backup of backups) {
+      const row = document.createElement('div');
+      row.className = 'backup-row';
+      const details = document.createElement('div');
+      details.className = 'backup-details';
+      const name = document.createElement('strong');
+      name.textContent = backup.fileName;
+      const meta = document.createElement('span');
+      const date = backup.modifiedAt ? new Date(backup.modifiedAt).toLocaleString() : '';
+      const size = Number(backup.bytes || 0);
+      meta.textContent = `${t('ops.modified')}: ${date} · ${t('ops.bytes')}: ${formatBytes(size)}`;
+      details.append(name, meta);
+      const actions = document.createElement('div');
+      actions.className = 'backup-row-actions';
+      const verify = document.createElement('button');
+      verify.type = 'button';
+      verify.className = 'button button-small';
+      verify.textContent = t('ops.verify');
+      verify.addEventListener('click', () => verifyBackup(backup.fileName, verify));
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'button button-small';
+      restore.textContent = t('ops.restore');
+      restore.addEventListener('click', () => restoreBackup(backup.fileName, restore));
+      actions.append(verify, restore);
+      row.append(details, actions);
+      backupListEl.append(row);
+    }
+  } catch (error) {
+    if (!quiet) setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  }
+}
+
+async function createMediaLibraryBackup() {
+  createBackupButton.disabled = true;
+  try {
+    await fetchJson('/api/backups', { method: 'POST' });
+    setMessage(opsStatusEl, t('ops.created'));
+    await loadOperationsPanel({ quiet: true });
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    createBackupButton.disabled = false;
+  }
+}
+
+async function verifyBackup(fileName, button) {
+  button.disabled = true;
+  try {
+    await fetchJson('/api/backups/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName }),
+    });
+    setMessage(opsStatusEl, t('ops.verified'));
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function restoreBackup(fileName, button) {
+  if (!window.confirm(t('ops.restoreConfirm'))) return;
+  button.disabled = true;
+  try {
+    await fetchJson('/api/backups/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName, confirm: true }),
+    });
+    libraryOffset = 0;
+    librarySelectedIds.clear();
+    await loadMediaLibrary({ quiet: true, refresh: true });
+    await loadOperationsPanel({ quiet: true });
+    setMessage(opsStatusEl, t('ops.restored'));
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function runMediaMaintenance() {
+  runMaintenanceButton.disabled = true;
+  try {
+    const result = await fetchJson('/api/maintenance/run', { method: 'POST' });
+    const report = result.report || {};
+    const removed = Number(report.cache?.removed || 0);
+    const checked = Number(report.integrity?.checked || 0);
+    const stale = Number(report.integrity?.stale || 0);
+    setMessage(opsStatusEl, `${t('ops.maintenanceDone')} Cache removed: ${removed}; checked: ${checked}; stale: ${stale}.`);
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    runMaintenanceButton.disabled = false;
+  }
+}
+
 async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
   if (!quiet) setMessage(libraryStatusEl, t('library.loading'));
   try {
@@ -1976,6 +2133,9 @@ jobCreateForm.addEventListener('submit', createJob);
 refreshJobsButton.addEventListener('click', () => loadJobs().catch(() => {}));
 jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
 jobsListEl.addEventListener('click', handleJobAction);
+refreshOpsButton.addEventListener('click', () => loadOperationsPanel().catch(() => {}));
+createBackupButton.addEventListener('click', createMediaLibraryBackup);
+runMaintenanceButton.addEventListener('click', runMediaMaintenance);
 refreshLibraryButton.addEventListener('click', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary({ refresh: true }).catch(() => {}); });
 createLibraryCollectionButton.addEventListener('click', createMediaLibraryCollection);
 deleteLibraryCollectionButton.addEventListener('click', deleteMediaLibraryCollection);
