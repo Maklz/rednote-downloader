@@ -1304,3 +1304,49 @@ select:focus {
     gap: 9px;
   }
 }
+
+
+.library-collections-toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.42);
+}
+.library-collection-create {
+  flex: 1;
+  min-width: 180px;
+}
+.library-collection-filter {
+  width: min(220px, 28%);
+}
+.library-favorites-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--text);
+  font-size: 13px;
+}
+.library-card-collection {
+  max-width: 145px;
+  min-width: 100px;
+  font-size: 11px;
+}
+@media (max-width: 640px) {
+  .library-collections-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .library-collection-filter,
+  .library-collection-create {
+    width: 100%;
+  }
+  .library-favorites-toggle {
+    min-height: 32px;
+  }
+}
