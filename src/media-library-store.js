@@ -5,7 +5,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 const STORE_VERSION = 1;
 
 function normalizeCollectionName(value) {
-  return typeof value === 'string' ? value.trim().replace(/\\s+/g, ' ').slice(0, 80) : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, 80) : '';
 }
 
 function normalizeStore(value) {
