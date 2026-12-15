@@ -86,7 +86,7 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 
 All `/api/jobs` endpoints require the `X-Admin-Token` header.
 
-- `POST /api/jobs`: enqueue one media URL/share text. JSON body: `{ "input": "https://...", "download": true }`. Returns HTTP `202` and a job ID.
+- `POST /api/jobs`: enqueue one supported media URL/share text (exactly one URL per job). JSON body: `{ "input": "https://...", "download": true }`. Returns HTTP `202` and a job ID.
 - `GET /api/jobs`: list job history and queue statistics; supports `status=queued|running|completed|failed|cancelled` and `limit` query parameters.
 - `GET /api/jobs/{id}`: inspect one job.
 - `DELETE /api/jobs/{id}`: cancel a job that has not started. Running jobs are not forcefully interrupted.
