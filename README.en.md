@@ -90,6 +90,9 @@ All `/api/jobs` endpoints require the `X-Admin-Token` header.
 - `GET /api/jobs`: list job history and queue statistics; supports `status=queued|running|completed|failed|cancelled` and `limit` query parameters.
 - `GET /api/jobs/{id}`: inspect one job.
 - `DELETE /api/jobs/{id}`: cancel a job that has not started. Running jobs are not forcefully interrupted.
+- `POST /api/jobs/{id}/retry`: create a new job from a failed or cancelled job's original payload.
+
+The web UI includes a Queue tab with live status polling, history filters, queue counters, cancellation, and retry actions.
 
 Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The queue runs up to two jobs concurrently by default. Records are stored at `/data/config/jobs.json`; queued and interrupted jobs are recovered after a container restart. The default history limit is 500 records.
 
