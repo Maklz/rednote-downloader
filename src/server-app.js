@@ -975,7 +975,7 @@ export async function createRednoteApp(options = {}) {
       files: filtered.slice(offset, offset + limit).map((file) => ({
         ...file,
         thumbnailUrl: file.type === 'video'
-          ? `/api/library/thumbnail?${new URLSearchParams({ id: file.id })}`
+          ? `/api/library/thumbnail?${new URLSearchParams({ id: file.id, v: file.modifiedAt })}`
           : null,
       })),
       pagination: {
