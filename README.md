@@ -70,6 +70,17 @@
 
 平台识别已集中到 `src/platform-registry.js`，避免在服务端多个位置重复维护域名判断。当前注册 RedNote（`xhs`）、X（`x`）和 Douyin（`douyin`）；识别同时支持注册域名及其子域名，并对未知平台返回 `unknown`。统一元数据规范化器输出平台 ID、来源 URL、标题、描述、作品 ID、媒体类型和作者字段。该注册表是扩展基础，不代表尚未接入的平台已经具备下载能力。
 
+## Automated Maintenance
+
+The service runs a bounded maintenance pass at startup and then on a daily interval by default. It removes only generated thumbnail-cache JPEGs older than the configured cache TTL and recognized FFmpeg temporary files older than the temporary-file TTL. It never deletes downloaded media or user files.
+
+The same pass checks indexed media paths against their configured roots, canonical paths, file type, size and modification time. If stale entries are found, it invalidates the cached index so the next Library request rebuilds it; it does not delete media files. Roots that are temporarily unavailable are reported separately and are not treated as deleted content.
+
+- `POST /api/maintenance/run` — run an authenticated maintenance pass immediately.
+- `MAINTENANCE_INTERVAL_MS` — interval in milliseconds (default 86400000 / 24 hours).
+- `THUMBNAIL_CACHE_TTL_MS` — generated thumbnail retention (default 30 days).
+- `TEMPORARY_FILE_TTL_MS` — temporary-file retention (default 1 hour).
+
 ## Media Library Backups
 
 The authenticated backup API protects the media-library index and its user metadata (collections, favorites, and item-to-collection assignments). It does not copy downloaded media binaries, application configuration, Telegram credentials, cookies, or queued job payloads. Keep the persistent `/data` volume backed up separately if you need the original media files.
