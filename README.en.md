@@ -103,12 +103,12 @@ The web UI includes a Library tab for browsing media already stored on the serve
 The media index and user metadata are persisted in `/data/config/media-library.json` by default (override with `MEDIA_LIBRARY_STORE_PATH`). Opening the Library tab reuses the saved index; use Refresh Library to rescan the configured folders. Changed or missing files are checked against the cached file metadata before being shown.
 
 The authenticated endpoints require `X-Admin-Token`:
-- `GET /api/library`: list indexed media. Add `refresh=1` to rebuild the filesystem index. Add `favorites=1` or `collection=<id>` to filter saved metadata. Supports `q` (filename/path/author/source search), `type=image|video`, `platform=xhs|x|douyin|unknown`, date bounds `after=YYYY-MM-DD` / `before=YYYY-MM-DD`, and `limit` (maximum 1,000 returned records; scan is capped at 5,000 indexed media files / 20,000 inspected files).
+- `GET /api/library`: list indexed media. Add `refresh=1` to rebuild the filesystem index. Add `favorites=1`, `duplicates=1`, or `collection=<id>` to filter saved metadata. Supports `q` (filename/path/author/source search), `type=image|video`, `platform=xhs|x|douyin|unknown`, date bounds `after=YYYY-MM-DD` / `before=YYYY-MM-DD`, and `limit` (maximum 1,000 returned records; scan is capped at 5,000 indexed media files / 20,000 inspected files).
 - `GET /api/library/collections`, `POST /api/library/collections`, `DELETE /api/library/collections/{id}`: list, create, and delete collections.
 - `PATCH /api/library/items/{id}`: update an item's `favorite` boolean and `collectionIds` array.
 - `POST /api/library/delete`: delete a regular file by its configured root ID (`downloads` or `douyin`) and relative path. The server resolves and validates the target against the selected root; paths outside the media roots and symbolic links are rejected.
 
-The library currently indexes common image and video extensions, shows previews, file size, modification time, author and source platform when available, and links files to a source job when that job's output directory is known. Favorites and collections are stored separately from media files and survive restarts. Local video previews support HTTP byte ranges for seeking.
+The library currently indexes common image and video extensions, shows previews, file size, modification time, author and source platform when available, and links files to a source job when that job's output directory is known. Favorites and collections are stored separately from media files and survive restarts. Refresh also computes SHA-256 hashes for files up to 256 MiB and groups exact duplicates; larger files are indexed but excluded from duplicate hashing to keep refresh bounded. Unchanged files reuse their previous hashes. Local video previews support HTTP byte ranges for seeking.
 
 ## Environment Variables
 
