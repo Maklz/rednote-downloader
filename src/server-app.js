@@ -411,8 +411,9 @@ export async function createRednoteApp(options = {}) {
   }
 
   function isAdminAuthorized(request) {
+    // Fail closed: an unset admin token must never disable authentication.
     if (!settings.adminToken) {
-      return true;
+      return false;
     }
 
     const headerName = String(settings.adminHeaderName || DEFAULT_ADMIN_HEADER_NAME).toLowerCase();
@@ -439,7 +440,7 @@ export async function createRednoteApp(options = {}) {
   function sendAdminUnauthorized(request, response) {
     sendJson(request, response, 401, {
       ok: false,
-      error: `Admin token required. Set the ${settings.adminHeaderName} header or REDNOTE_ADMIN_TOKEN in the UI.`,
+      error: `Admin access is not configured. Set REDNOTE_ADMIN_TOKEN in the server environment and send it in the ${settings.adminHeaderName} header.`,
     }, {
       'Cache-Control': 'no-store',
     });
