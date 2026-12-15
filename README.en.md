@@ -47,6 +47,28 @@ docker compose -f compose.hub.yaml pull
 docker compose -f compose.hub.yaml up -d
 ```
 
+## Safe Updates and Data Persistence
+
+All container state must live under the host directory mounted at `/data`. The Compose examples use `./data` by default; the Unraid example uses `/mnt/user/appdata/rednote`. Keep this mapping unchanged between updates unless you deliberately migrate the data.
+
+Before an update:
+1. Create a media-library index backup in **Media Library → Maintenance & backups**.
+2. Pause new downloads while replacing the container.
+3. Back up the entire host directory mounted at `/data` to a separate location, including `downloads`, `config`, and `config/backups`. API backups cover only the media-library index and metadata and live on the same volume; they are not an off-host backup.
+
+Update a GHCR Compose deployment:
+
+```bash
+docker compose -f compose.hub.yaml pull
+docker compose -f compose.hub.yaml up -d
+docker compose -f compose.hub.yaml ps
+docker compose -f compose.hub.yaml logs --tail=100 rednote-downloader
+```
+
+For Unraid, use `compose.unraid.yaml` instead. Do not run `docker compose down -v`, remove the named/bind volume, or clear the appdata directory during a routine update. After startup, check `http://127.0.0.1:3000/healthz`, open the Library, and confirm that existing files and metadata are still present. Docker HEALTHCHECK performs the endpoint probe automatically inside the container.
+
+**Important:** built-in media-library backups do not include original photos/videos, cookies, Telegram credentials, application settings, or queued jobs. Full recovery after disk or volume loss requires an off-host backup of the complete persistent `/data` directory.
+
 ## Bundled Douyin Downloader
 
 Docker images start a bundled `jiji262/douyin-downloader` REST service inside the same container on `127.0.0.1:8000`. Douyin server-side downloads use it by default. Its default output directory is:
