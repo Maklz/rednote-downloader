@@ -74,6 +74,25 @@ export class PersistentMediaLibraryStore {
     return run;
   }
 
+  async replaceSnapshot(snapshot) {
+    return this.mutate((data) => {
+      const next = normalizeStore(snapshot);
+      if (!snapshot || snapshot.version !== STORE_VERSION
+        || !Array.isArray(snapshot.collections)
+        || !snapshot.items || typeof snapshot.items !== 'object' || Array.isArray(snapshot.items)
+        || !Array.isArray(snapshot.files)) {
+        throw new Error('Invalid media-library backup snapshot.');
+      }
+      data.version = next.version;
+      data.collections = next.collections;
+      data.items = next.items;
+      data.files = next.files;
+      data.indexedAt = next.indexedAt;
+      data.scanStats = next.scanStats;
+      return true;
+    });
+  }
+
   async invalidateIndex() {
     return this.mutate((data) => {
       data.indexedAt = null;
