@@ -93,6 +93,8 @@ let latestDiagnostics = null;
 let latestResults = [];
 let libraryOffset = 0;
 let libraryTotal = 0;
+let libraryThumbnailObserver = null;
+const libraryThumbnailObjectUrls = new Set();
 const LIBRARY_PAGE_SIZE = 48;
 const librarySelectedIds = new Set();
 
@@ -681,6 +683,65 @@ async function fetchJson(url, options) {
   }
 
   return data;
+}
+
+async function fetchMediaBlob(url) {
+  const headers = new Headers();
+  let adminToken = adminTokenInMemory;
+  try {
+    adminToken = window.sessionStorage.getItem(ADMIN_TOKEN_SESSION_KEY) || adminToken;
+  } catch {
+    // Session storage can be unavailable in hardened browser contexts.
+  }
+  if (adminToken) headers.set('X-Admin-Token', adminToken);
+  let response = await fetch(url, { headers });
+  if (response.status === 401 && !/admin access is not configured/i.test((await response.clone().json().catch(() => null))?.error || '')) {
+    const enteredToken = window.prompt(t('error.adminTokenRequired'));
+    if (enteredToken?.trim()) {
+      adminToken = enteredToken.trim();
+      adminTokenInMemory = adminToken;
+      headers.set('X-Admin-Token', adminToken);
+      try {
+        window.sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, adminToken);
+      } catch {
+        // Keep the in-memory token for this page session.
+      }
+      response = await fetch(url, { headers });
+    }
+  }
+  if (!response.ok) throw new Error(t('library.thumbnailUnavailable'));
+  return response.blob();
+}
+
+function observeLibraryThumbnails() {
+  libraryThumbnailObserver?.disconnect();
+  libraryThumbnailObserver = null;
+  for (const objectUrl of libraryThumbnailObjectUrls) URL.revokeObjectURL(objectUrl);
+  libraryThumbnailObjectUrls.clear();
+  const images = [...libraryGridEl.querySelectorAll('[data-library-thumbnail]')];
+  const load = async (image) => {
+    try {
+      const blob = await fetchMediaBlob(image.dataset.libraryThumbnail);
+      if (!image.isConnected) return;
+      const objectUrl = URL.createObjectURL(blob);
+      libraryThumbnailObjectUrls.add(objectUrl);
+      image.src = objectUrl;
+    } catch {
+      image.hidden = true;
+    }
+  };
+  if ('IntersectionObserver' in window) {
+    libraryThumbnailObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        libraryThumbnailObserver.unobserve(entry.target);
+        void load(entry.target);
+      }
+    }, { rootMargin: '180px' });
+    for (const image of images) libraryThumbnailObserver.observe(image);
+  } else {
+    for (const image of images) void load(image);
+  }
 }
 
 function setStatus(message, isError = false) {
@@ -1590,7 +1651,7 @@ function renderMediaLibrary(data) {
     const previewData = `data-library-open="1" data-library-id="${escapeHtml(file.id)}" data-library-url="${escapeHtml(file.url)}" data-library-type="${escapeHtml(file.type)}" data-library-name="${escapeHtml(file.name)}"`;
     const preview = file.type === 'image'
       ? `<button class="library-preview-button" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${escapeHtml(file.url)}" alt="${escapeHtml(file.name)}" loading="lazy"></button>`
-      : `<button class="library-preview-button library-video-thumbnail" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${escapeHtml(file.thumbnailUrl || '')}" alt="${escapeHtml(file.name)}" loading="lazy" onerror="this.hidden=true"><span aria-hidden="true">▶</span></button>`;
+      : `<button class="library-preview-button library-video-thumbnail" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${''}" data-library-thumbnail="${escapeHtml(file.thumbnailUrl || '')}" alt="${escapeHtml(file.name)}" loading="lazy" onerror="this.hidden=true"><span aria-hidden="true">▶</span></button>`;
     const source = file.sourceUrl
       ? `<a href="${escapeHtml(file.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('library.source'))}</a>`
       : '';
@@ -1620,6 +1681,7 @@ function renderMediaLibrary(data) {
       </article>
     `;
   }).join('');
+  observeLibraryThumbnails();
   updateLibrarySelectionControls();
 }
 
