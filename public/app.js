@@ -37,6 +37,15 @@ const saveTelegramConfigButton = document.querySelector('#save-telegram-config-b
 const refreshRuntimeButton = document.querySelector('#refresh-runtime-button');
 
 const refreshDiagnosticsButton = document.querySelector('#refresh-diagnostics-button');
+const jobCreateForm = document.querySelector('#job-create-form');
+const jobInput = document.querySelector('#job-input');
+const jobDownload = document.querySelector('#job-download');
+const jobSubmitButton = document.querySelector('#job-submit-button');
+const refreshJobsButton = document.querySelector('#refresh-jobs-button');
+const jobsStatusEl = document.querySelector('#jobs-status');
+const jobsStatsEl = document.querySelector('#jobs-stats');
+const jobsListEl = document.querySelector('#jobs-list');
+const jobsStatusFilter = document.querySelector('#jobs-status-filter');
 const diagnosticsCardsEl = document.querySelector('#diagnostics-cards');
 const diagnosticsChecksEl = document.querySelector('#diagnostics-checks');
 const diagnosticsHintsEl = document.querySelector('#diagnostics-hints');
@@ -60,6 +69,30 @@ const TRANSLATIONS = {
     'meta.title': 'RedNote Downloader',
     'tabs.aria': '主功能标签',
     'tabs.resolve': '解析下载',
+    'tabs.jobs': '任务队列',
+    'jobs.title': '任务队列',
+    'jobs.note': '创建、监控和重试媒体处理任务。状态会自动刷新。',
+    'jobs.refresh': '刷新',
+    'jobs.input': '媒体链接',
+    'jobs.download': '下载媒体到服务器',
+    'jobs.enqueue': '加入队列',
+    'jobs.history': '任务历史',
+    'jobs.filter': '状态筛选',
+    'jobs.filterAll': '全部',
+    'jobs.empty': '还没有任务。提交一个媒体链接以开始。',
+    'jobs.created': '任务已加入队列。',
+    'jobs.createFailed': '创建任务失败',
+    'jobs.refreshFailed': '加载任务失败',
+    'jobs.cancel': '取消',
+    'jobs.retry': '重试',
+    'jobs.createdAt': '创建时间',
+    'jobs.attempts': '尝试次数',
+    'jobs.error': '错误',
+    'jobs.stats.queued': '等待中',
+    'jobs.stats.running': '运行中',
+    'jobs.stats.completed': '已完成',
+    'jobs.stats.failed': '失败',
+    'jobs.stats.cancelled': '已取消',
     'tabs.diagnostics': '诊断',
     'resolve.title': '帖子解析与下载',
     'resolve.input.label': '分享链接或文案',
@@ -188,6 +221,30 @@ const TRANSLATIONS = {
     'meta.title': 'RedNote Downloader',
     'tabs.aria': 'Primary tabs',
     'tabs.resolve': 'Resolve',
+    'tabs.jobs': 'Queue',
+    'jobs.title': 'Media Job Queue',
+    'jobs.note': 'Create, monitor, and retry media processing jobs. Status refreshes automatically.',
+    'jobs.refresh': 'Refresh',
+    'jobs.input': 'Media URL',
+    'jobs.download': 'Download media to the server',
+    'jobs.enqueue': 'Enqueue Job',
+    'jobs.history': 'Job History',
+    'jobs.filter': 'Filter by status',
+    'jobs.filterAll': 'All',
+    'jobs.empty': 'No jobs yet. Submit a media URL to get started.',
+    'jobs.created': 'Job added to the queue.',
+    'jobs.createFailed': 'Failed to create job',
+    'jobs.refreshFailed': 'Failed to load jobs',
+    'jobs.cancel': 'Cancel',
+    'jobs.retry': 'Retry',
+    'jobs.createdAt': 'Created',
+    'jobs.attempts': 'Attempts',
+    'jobs.error': 'Error',
+    'jobs.stats.queued': 'Queued',
+    'jobs.stats.running': 'Running',
+    'jobs.stats.completed': 'Completed',
+    'jobs.stats.failed': 'Failed',
+    'jobs.stats.cancelled': 'Cancelled',
     'tabs.diagnostics': 'Diagnostics',
     'resolve.title': 'Resolve And Download',
     'resolve.input.label': 'Share URL or text',
@@ -401,6 +458,8 @@ function switchTab(tabId) {
   tabPanels.forEach((panel) => {
     panel.classList.toggle('active', panel.id === `tab-${tabId}`);
   });
+
+  if (tabId === 'jobs') loadJobs({ quiet: true }).catch(() => {});
 }
 
 const ADMIN_TOKEN_SESSION_KEY = 'rednote-admin-token';
@@ -1200,6 +1259,108 @@ function applyConfigToForm(config, telegram) {
   telegramClearToken.checked = false;
 }
 
+function setJobsStatus(message, tone = '') {
+  setMessage(jobsStatusEl, message, tone);
+}
+
+function renderJobs(data) {
+  const stats = data.stats || {};
+  const statKeys = ['queued', 'running', 'completed', 'failed', 'cancelled'];
+  jobsStatsEl.innerHTML = statKeys.map((key) => `
+    <article class="diag-card job-stat">
+      <span class="diag-label">${escapeHtml(t(`jobs.stats.${key}`))}</span>
+      <strong>${Number(stats[key] || 0)}</strong>
+    </article>
+  `).join('');
+
+  const jobs = data.jobs || [];
+  if (!jobs.length) {
+    jobsListEl.innerHTML = `<p class="hint-empty">${escapeHtml(t('jobs.empty'))}</p>`;
+    return;
+  }
+
+  jobsListEl.innerHTML = jobs.map((job) => {
+    const canCancel = job.status === 'queued';
+    const canRetry = job.status === 'failed' || job.status === 'cancelled';
+    const title = job.payload?.input || job.id;
+    const created = job.createdAt ? new Date(job.createdAt).toLocaleString() : '';
+    return `
+      <article class="job-item">
+        <div class="job-item-main">
+          <div class="job-item-heading">
+            <strong>${escapeHtml(title)}</strong>
+            <span class="job-state job-state-${escapeHtml(job.status)}">${escapeHtml(job.status)}</span>
+          </div>
+          <div class="job-meta">
+            <span>${escapeHtml(t('jobs.createdAt'))}: ${escapeHtml(created)}</span>
+            <span>${escapeHtml(t('jobs.attempts'))}: ${Number(job.attempts || 0)}</span>
+            <code>${escapeHtml(job.id)}</code>
+          </div>
+          ${job.error ? `<p class="job-error">${escapeHtml(t('jobs.error'))}: ${escapeHtml(job.error)}</p>` : ''}
+        </div>
+        <div class="job-actions">
+          ${canCancel ? `<button class="button button-small" type="button" data-job-action="cancel" data-job-id="${escapeHtml(job.id)}">${escapeHtml(t('jobs.cancel'))}</button>` : ''}
+          ${canRetry ? `<button class="button button-small" type="button" data-job-action="retry" data-job-id="${escapeHtml(job.id)}">${escapeHtml(t('jobs.retry'))}</button>` : ''}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function loadJobs({ quiet = false } = {}) {
+  try {
+    const status = jobsStatusFilter.value;
+    const query = new URLSearchParams({ limit: '100' });
+    if (status) query.set('status', status);
+    const data = await fetchJson(`/api/jobs?${query.toString()}`);
+    renderJobs(data);
+    if (!quiet) setJobsStatus('');
+  } catch (error) {
+    if (!quiet) setJobsStatus(error instanceof Error ? error.message : t('jobs.refreshFailed'), 'error');
+    throw error;
+  }
+}
+
+async function createJob(event) {
+  event.preventDefault();
+  const value = jobInput.value.trim();
+  if (!value) return;
+  jobSubmitButton.disabled = true;
+  try {
+    await fetchJson('/api/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: value, download: jobDownload.checked }),
+    });
+    jobInput.value = '';
+    setJobsStatus(t('jobs.created'), 'success');
+    await loadJobs({ quiet: true });
+  } catch (error) {
+    setJobsStatus(error instanceof Error ? error.message : t('jobs.createFailed'), 'error');
+  } finally {
+    jobSubmitButton.disabled = false;
+  }
+}
+
+async function handleJobAction(event) {
+  const button = event.target.closest('[data-job-action]');
+  if (!button) return;
+  const { jobAction, jobId } = button.dataset;
+  button.disabled = true;
+  try {
+    if (jobAction === 'cancel') {
+      await fetchJson(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+    } else if (jobAction === 'retry') {
+      await fetchJson(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+    }
+    await loadJobs({ quiet: true });
+  } catch (error) {
+    setJobsStatus(error instanceof Error ? error.message : t('jobs.refreshFailed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadDiagnostics() {
   const data = await fetchJson(`/api/diagnostics?lang=${currentLang}`);
   latestDiagnostics = data.diagnostics;
@@ -1324,6 +1485,15 @@ cookieDropzone.addEventListener('drop', onDrop);
 saveTelegramConfigButton.addEventListener('click', saveTelegramConfig);
 refreshRuntimeButton.addEventListener('click', refreshRuntime);
 refreshDiagnosticsButton.addEventListener('click', refreshDiagnostics);
+jobCreateForm.addEventListener('submit', createJob);
+refreshJobsButton.addEventListener('click', () => loadJobs().catch(() => {}));
+jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
+jobsListEl.addEventListener('click', handleJobAction);
+window.setInterval(() => {
+  if (document.querySelector('#tab-jobs')?.classList.contains('active')) {
+    loadJobs({ quiet: true }).catch(() => {});
+  }
+}, 5000);
 tabButtons.forEach((button) => {
   button.addEventListener('click', () => switchTab(button.dataset.tab));
 });
