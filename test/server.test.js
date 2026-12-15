@@ -303,6 +303,32 @@ test('resolve limits simultaneous requests and releases capacity after completio
   assert.equal(retry.status, 200);
 });
 
+test('server passes the configured media file size limit to the downloader', async (t) => {
+  let receivedLimit = null;
+  const { origin } = await createTestApp(t, {
+    maxMediaFileBytes: 12345,
+    dependencies: {
+      async resolveNote(input) {
+        return {
+          noteId: input.split('/').pop(),
+          title: 'Limit propagation',
+          description: '',
+          type: 'normal',
+          media: [{ index: 1, type: 'video', url: 'https://video.twimg.com/demo.mp4' }],
+        };
+      },
+      async downloadMedia(media, title, noteId, downloadDir, options) {
+        receivedLimit = options.maxBytes;
+        return { outputDir: downloadDir, files: [], external: false };
+      },
+    },
+  });
+
+  const result = await requestJson(`${origin}/api/resolve?input=${encodeURIComponent('https://x.com/demo/status/limit')}&download=true`);
+  assert.equal(result.response.status, 200);
+  assert.equal(receivedLimit, 12345);
+});
+
 test('persistent job API requires admin auth and exposes queued download lifecycle', async (t) => {
   const protectedApp = await createTestApp(t);
   const unauthorized = await requestJson(`${protectedApp.origin}/api/jobs`, {
