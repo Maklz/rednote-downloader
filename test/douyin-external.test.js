@@ -36,7 +36,7 @@ test('serializes manifest-backed Douyin jobs so concurrent requests receive thei
       media_type: 'video',
       file_names: [`${jobId}.mp4`],
       file_paths: [`${jobId}.mp4`],
-    }) + '\\n');
+    }) + '\n');
 
     return jsonResponse({
       job_id: jobId,
@@ -62,8 +62,8 @@ test('serializes manifest-backed Douyin jobs so concurrent requests receive thei
     ]);
 
     assert.equal(results.length, 2);
-    assert.match(results[0].files[0].localPath, /job-1\\.mp4$/);
-    assert.match(results[1].files[0].localPath, /job-2\\.mp4$/);
+    assert.match(results[0].files[0].localPath, /job-1\.mp4$/);
+    assert.match(results[1].files[0].localPath, /job-2\.mp4$/);
     assert.equal(results[0].note.noteId, 'job-1');
     assert.equal(results[1].note.noteId, 'job-2');
   } finally {
