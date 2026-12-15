@@ -52,6 +52,17 @@
 - 单个媒体文件默认最大 1 GiB（`MAX_MEDIA_FILE_BYTES`），同时检查响应头和实际流量，超限会删除未完成文件。
 - `/api/resolve` 默认最多同时处理 4 个请求，超出返回 HTTP `429` 和 `Retry-After: 2`。
 
+### Persistent Media Jobs
+
+所有 `/api/jobs` 接口都需要 `X-Admin-Token`。
+
+- `POST /api/jobs`: 创建持久化任务，JSON 请求体为 `{ "input": "媒体链接或分享文案", "download": true }`，成功返回 HTTP `202` 和任务 ID。
+- `GET /api/jobs`: 获取任务历史和队列统计；支持 `status=queued|running|completed|failed|cancelled` 与 `limit` 参数。
+- `GET /api/jobs/{id}`: 查询单个任务。
+- `DELETE /api/jobs/{id}`: 取消尚未开始的任务；运行中或已结束的任务不会被强制中断。
+
+任务状态：`queued`、`running`、`completed`、`failed`、`cancelled`。队列默认最多并行执行 2 个任务；任务记录保存在 `/data/config/jobs.json`，容器重启后未完成任务会重新排队。历史记录默认最多保留 500 条。
+
 ### `GET /api/media`
 
 代理下载远端媒体或允许目录内的本地媒体。
@@ -82,7 +93,7 @@
 
 ## 本地运行
 
-管理接口需要设置 `REDNOTE_ADMIN_TOKEN`。Windows PowerShell 示例：
+管理接口（包括 `/api/jobs`）需要设置 `REDNOTE_ADMIN_TOKEN`。Windows PowerShell 示例：
 
 ```powershell
 $env:REDNOTE_ADMIN_TOKEN = "替换为长随机字符串"
@@ -224,6 +235,9 @@ Telegram 轮询状态路径：
 - `REQUEST_TIMEOUT_MS`: 可选，普通请求超时，默认 `15000`。
 - `RESOLVE_REQUEST_CONCURRENCY`: 可选，`/api/resolve` 同时处理的请求数上限，默认 `4`；超出返回 HTTP `429`。
 - `MAX_MEDIA_FILE_BYTES`: 可选，单个媒体文件最大字节数，默认 `1073741824`（1 GiB）。未知长度的响应也会在下载过程中实时限制。
+- `JOB_QUEUE_CONCURRENCY`: 可选，持久化任务队列最大并行任务数，默认 `2`。
+- `JOB_HISTORY_LIMIT`: 可选，任务历史最大记录数，默认 `500`。
+- `JOB_STORE_PATH`: 可选，任务存储 JSON 文件路径，默认 `/data/config/jobs.json`。
 - `BATCH_RESOLVE_CONCURRENCY`: 可选，单个批量请求内部的解析并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_CONCURRENCY`: 可选，服务端下载同一帖子多媒体时的并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_RETRY_COUNT`: 可选，同一候选直链重试次数，默认 `1`。
