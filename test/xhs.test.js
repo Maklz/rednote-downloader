@@ -474,7 +474,7 @@ test('fetchMediaResponse does not mistake a 304 for a redirect', async () => {
   }
 });
 
-test('fetchMediaResponse only applies timeout until headers arrive', async () => {
+test('fetchMediaResponse keeps its timeout active while the response body is being read', async () => {
   const originalFetch = global.fetch;
   let capturedSignal;
 
@@ -485,7 +485,9 @@ test('fetchMediaResponse only applies timeout until headers arrive', async () =>
       new ReadableStream({
         start(controller) {
           controller.enqueue(new Uint8Array([1, 2, 3]));
-          setTimeout(() => controller.close(), 25);
+          capturedSignal.addEventListener('abort', () => {
+            controller.error(new Error('media body aborted'));
+          }, { once: true });
         },
       }),
       {
@@ -502,10 +504,8 @@ test('fetchMediaResponse only applies timeout until headers arrive', async () =>
       timeoutMs: 10,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 25));
-
-    assert.equal(capturedSignal.aborted, false);
-    assert.equal((await result.response.arrayBuffer()).byteLength, 3);
+    await assert.rejects(result.response.arrayBuffer(), /media body aborted/);
+    assert.equal(capturedSignal.aborted, true);
   } finally {
     global.fetch = originalFetch;
   }
