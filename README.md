@@ -70,16 +70,16 @@
 
 平台识别已集中到 `src/platform-registry.js`，避免在服务端多个位置重复维护域名判断。当前注册 RedNote（`xhs`）、X（`x`）和 Douyin（`douyin`）；识别同时支持注册域名及其子域名，并对未知平台返回 `unknown`。统一元数据规范化器输出平台 ID、来源 URL、标题、描述、作品 ID、媒体类型和作者字段。该注册表是扩展基础，不代表尚未接入的平台已经具备下载能力。
 
-## Automated Maintenance
+## Автоматическое обслуживание
 
-The service runs a bounded maintenance pass at startup and then on a daily interval by default. It removes only generated thumbnail-cache JPEGs older than the configured cache TTL and recognized FFmpeg temporary files older than the temporary-file TTL. It never deletes downloaded media or user files.
+При запуске сервис выполняет ограниченную процедуру обслуживания, затем повторяет её раз в сутки (по умолчанию). Удаляются только созданные сервисом JPEG-миниатюры старше заданного срока хранения и распознанные временные файлы FFmpeg старше одного часа. Загруженные фото, видео и пользовательские файлы не удаляются.
 
-The same pass checks indexed media paths against their configured roots, canonical paths, file type, size and modification time. If stale entries are found, it invalidates the cached index so the next Library request rebuilds it; it does not delete media files. Roots that are temporarily unavailable are reported separately and are not treated as deleted content.
+Проверка целостности сверяет записи медиатеки с доступными корневыми каталогами, реальными путями, типом файла, размером и временем изменения. Если найдены устаревшие записи, индекс помечается для перестроения при следующем открытии медиатеки. Файлы при этом не удаляются. Временно недоступные корневые каталоги учитываются отдельно.
 
-- `POST /api/maintenance/run` — run an authenticated maintenance pass immediately.
-- `MAINTENANCE_INTERVAL_MS` — interval in milliseconds (default 86400000 / 24 hours).
-- `THUMBNAIL_CACHE_TTL_MS` — generated thumbnail retention (default 30 days).
-- `TEMPORARY_FILE_TTL_MS` — temporary-file retention (default 1 hour).
+- `POST /api/maintenance/run` — немедленно запустить обслуживание (требуется `X-Admin-Token`).
+- `MAINTENANCE_INTERVAL_MS` — интервал в миллисекундах (по умолчанию 86400000 / 24 часа).
+- `THUMBNAIL_CACHE_TTL_MS` — срок хранения миниатюр (по умолчанию 30 дней).
+- `TEMPORARY_FILE_TTL_MS` — срок хранения временных файлов (по умолчанию 1 час).
 
 ## Media Library Backups
 
