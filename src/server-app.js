@@ -1042,10 +1042,7 @@ export async function createRednoteApp(options = {}) {
     }
 
     await unlink(candidate);
-    const storeSnapshot = mediaLibraryStore.snapshot();
-    const deletedId = `${rootId}:${relativePath}`;
-    await mediaLibraryStore.replaceIndex(storeSnapshot.files.filter((file) => file.id !== deletedId), storeSnapshot.scanStats);
-    await mediaLibraryStore.removeItem(deletedId);
+    await mediaLibraryStore.invalidateIndex();
     sendJson(request, response, 200, { ok: true, deleted: relativePath });
   }
 
