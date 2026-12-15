@@ -175,7 +175,7 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token。
 - `TELEGRAM_ENABLED`: 可选，设为 `false` / `0` 时禁用轮询器。
-- `TELEGRAM_ALLOWED_CHAT_IDS`: 可选，允许使用 bot 的 chat id，逗号分隔。
+- `TELEGRAM_ALLOWED_CHAT_IDS`: 启用 Telegram bot 时必填，允许使用 bot 的 chat id，逗号分隔；未配置时 bot 保持关闭。
 - `TELEGRAM_DELIVERY_MODE`: `document` 或 `preview`。
 
 也可以在网页的 Telegram 标签页保存配置。Docker 默认配置路径：
@@ -210,7 +210,7 @@ Telegram 轮询状态路径：
 - `BATCH_RESOLVE_CONCURRENCY`: 可选，批量解析并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_CONCURRENCY`: 可选，服务端下载同一帖子多媒体时的并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_RETRY_COUNT`: 可选，同一候选直链重试次数，默认 `1`。
-- `MEDIA_REQUEST_TIMEOUT_MS`: 可选，媒体请求首包超时，默认 `30000`。
+- `MEDIA_REQUEST_TIMEOUT_MS`: 可选，媒体请求及响应体读取的总超时，默认 `30000`。
 - `TELEGRAM_TARGET_CHAT_ID`: 可选，发布目标频道或会话。设置后只把图片和视频发到该频道，
   不带原帖标题、正文和链接，发送者只收到确认消息。想给频道帖子写说明，在链接后面加一个
   `*` 再写文字：`https://www.xiaohongshu.com/... * 你的说明`。不加 `*` 就没有说明。
@@ -220,7 +220,7 @@ Telegram 轮询状态路径：
   一条消息里可以放多个链接，逐条发布，说明放在第一条上，回复里会说明每条链接的结果。
   `/caption 新的说明` 直接改上一次发布的说明，不重新上传媒体。
   机器人需要是该频道的管理员。
-- `REDNOTE_ADMIN_TOKEN`: 可选，设置后管理接口需要 `X-Admin-Token`。
+- `REDNOTE_ADMIN_TOKEN`: 管理接口必需的随机令牌；未配置时 `/api/config`、`/api/telegram/status`、`/api/diagnostics` 均拒绝访问。网页会提示输入令牌，并仅在当前浏览器会话保存。
 - `CORS_ALLOWED_ORIGINS`: 可选，额外允许跨域访问管理接口的 Origin，逗号分隔。
   反向代理部署需要在此列出对外 Origin：判断同源时会忽略 `X-Forwarded-Host` 与
   `X-Forwarded-Proto`，因为端口可直连时任何人都能伪造这两个头。
