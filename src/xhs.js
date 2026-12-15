@@ -885,6 +885,7 @@ export async function downloadMedia(media, noteTitle, noteId, downloadDir, optio
   const retryCount = Number.isInteger(options.retryCount) && options.retryCount >= 0
     ? options.retryCount
     : DEFAULT_MEDIA_DOWNLOAD_RETRY_COUNT;
+  const maxBytes = normalizePositiveInt(options.maxBytes, DEFAULT_MAX_MEDIA_FILE_BYTES);
   const cookie = options.cookie || process.env.XHS_COOKIE;
   const fileStem = deriveNoteFileStem(noteTitle, options.noteDescription, noteId || 'note');
   const safeDirName = sanitizeFileName(`${fileStem}_${noteId || 'unknown'}`);
