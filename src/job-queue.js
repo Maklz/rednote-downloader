@@ -102,6 +102,15 @@ export class PersistentJobQueue {
     }
     this.pruneHistory();
     if (this.jobs.length >= this.maxJobs) {
+      const removable = this.jobs
+        .filter((job) => TERMINAL_STATUSES.has(job.status))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      while (this.jobs.length >= this.maxJobs && removable.length) {
+        const oldest = removable.shift();
+        this.jobs = this.jobs.filter((job) => job.id !== oldest.id);
+      }
+    }
+    if (this.jobs.length >= this.maxJobs) {
       const error = new Error('Job history is full; remove old jobs before adding more');
       error.statusCode = 429;
       throw error;
