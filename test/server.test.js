@@ -541,6 +541,72 @@ test('media library lists supported files and safely deletes only files inside i
   assert.deepEqual(Buffer.from(await readFile(outsideImage)), Buffer.from([1, 2, 3]));
 });
 
+test('media library paginates, sorts, generates video thumbnails, and applies safe bulk actions', async (t) => {
+  let thumbnailPath = '';
+  const { origin, rootDir } = await createTestApp(t, {
+    adminToken: 'bulk-library-secret',
+    async mediaThumbnailService() {},
+  });
+  const downloadsDir = path.join(rootDir, 'downloads');
+  const mediaDir = path.join(downloadsDir, 'batch');
+  await mkdir(mediaDir, { recursive: true });
+  await writeFile(path.join(mediaDir, 'b-video.mp4'), Buffer.from('video-b'));
+  await writeFile(path.join(mediaDir, 'a-video.mp4'), Buffer.from('video-a'));
+  thumbnailPath = path.join(rootDir, 'preview.jpg');
+  await writeFile(thumbnailPath, Buffer.from('jpeg-preview'));
+
+  // The app accepts an injected thumbnail service for deterministic tests.
+  const headers = { 'X-Admin-Token': 'bulk-library-secret' };
+  const firstPage = await requestJson(`${origin}/api/library?limit=1&offset=0&sort=name&order=asc`, { headers });
+  assert.equal(firstPage.response.status, 200);
+  assert.equal(firstPage.json.files.length, 1);
+  assert.equal(firstPage.json.files[0].name, 'a-video.mp4');
+  assert.equal(firstPage.json.pagination.total, 2);
+  assert.equal(firstPage.json.pagination.hasMore, true);
+  assert.ok(firstPage.json.files[0].thumbnailUrl);
+
+  const unauthorizedThumbnail = await fetch(`${origin}${firstPage.json.files[0].thumbnailUrl}`);
+  assert.equal(unauthorizedThumbnail.status, 401);
+
+  const secondPage = await requestJson(`${origin}/api/library?limit=1&offset=1&sort=name&order=asc`, { headers });
+  assert.equal(secondPage.json.files[0].name, 'b-video.mp4');
+  assert.equal(secondPage.json.pagination.hasMore, false);
+
+  const ids = firstPage.json.files.concat(secondPage.json.files).map((file) => file.id);
+  const favorite = await requestJson(`${origin}/api/library/bulk`, {
+    method: 'POST',
+    headers,
+    body: { action: 'favorite', ids, favorite: true },
+  });
+  assert.equal(favorite.response.status, 200);
+  assert.equal(favorite.json.updated, 2);
+  const favorites = await requestJson(`${origin}/api/library?favorites=1&limit=10`, { headers });
+  assert.equal(favorites.json.pagination.total, 2);
+
+  const collection = await requestJson(`${origin}/api/library/collections`, {
+    method: 'POST', headers, body: { name: 'Batch' },
+  });
+  const assigned = await requestJson(`${origin}/api/library/bulk`, {
+    method: 'POST',
+    headers,
+    body: { action: 'collection', ids, collectionId: collection.json.collection.id },
+  });
+  assert.equal(assigned.response.status, 200);
+  const collectionFiles = await requestJson(
+    `${origin}/api/library?collection=${collection.json.collection.id}&limit=10`,
+    { headers },
+  );
+  assert.equal(collectionFiles.json.pagination.total, 2);
+
+  const deleted = await requestJson(`${origin}/api/library/bulk`, {
+    method: 'POST', headers, body: { action: 'delete', ids },
+  });
+  assert.equal(deleted.response.status, 200);
+  assert.equal(deleted.json.deleted, 2);
+  const empty = await requestJson(`${origin}/api/library?limit=10`, { headers });
+  assert.equal(empty.json.pagination.total, 0);
+});
+
 test('media library associates files with source platform and author metadata', async (t) => {
   const { origin, rootDir } = await createTestApp(t, {
     adminToken: 'library-meta-secret',
