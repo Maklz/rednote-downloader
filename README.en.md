@@ -100,6 +100,17 @@ Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The 
 
 Platform identification is centralized in `src/platform-registry.js` instead of being duplicated across server code. The registry currently includes RedNote (`xhs`), X (`x`) and Douyin (`douyin`); matching supports each registered domain and its subdomains, while unknown hosts remain `unknown`. A shared metadata normalizer provides stable platform ID, source URL, title, description, post ID, media type and author fields. This is an extension foundation, not a claim that unintegrated platforms can already be downloaded.
 
+## Media Library Backups
+
+The authenticated backup API protects the media-library index and user metadata (collections, favorites, and item-to-collection assignments). It does not copy downloaded media binaries, application configuration, Telegram credentials, cookies, or queued job payloads. Back up the persistent `/data` volume separately to preserve original media files.
+
+- `GET /api/backups` — list retained backup files.
+- `POST /api/backups` — create an integrity-checked backup.
+- `POST /api/backups/verify` with `{"fileName":"..."}` — verify its SHA-256 checksum and schema.
+- `POST /api/backups/restore` with `{"fileName":"...","confirm":true}` — restore a verified snapshot.
+
+Backups are stored under `/data/config/backups` by default. Configure `BACKUP_DIR` to change the location and `BACKUP_MAX_COUNT` to change retention (default 20, maximum 100). Restore replaces the library index and metadata; it does not delete or move media files.
+
 ## Personal Media Library
 
 The web UI includes a Library tab for browsing media already stored on the server. It scans the configured download directory and the external Douyin output directory without moving or copying files.
