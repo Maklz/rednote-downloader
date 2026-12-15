@@ -718,6 +718,13 @@ export async function createRednoteApp(options = {}) {
       });
       return;
     }
+    if (extractAllUrlsImpl(input).length !== 1) {
+      sendJson(request, response, 400, {
+        ok: false,
+        error: 'Each job must contain exactly one supported media URL.',
+      });
+      return;
+    }
 
     const job = await jobQueue.enqueue({
       input,
