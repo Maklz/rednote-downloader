@@ -32,6 +32,7 @@ test('persistent queue processes jobs with bounded concurrency and keeps FIFO or
   await queue.initialize();
   await queue.start();
   const first = await queue.enqueue({ value: 1 });
+  assert.equal(first.status, 'queued');
   const second = await queue.enqueue({ value: 2 });
   const third = await queue.enqueue({ value: 3 });
 
@@ -120,6 +121,33 @@ test('queue cancellation applies only to jobs that have not started', async (t) 
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   assert.equal(queue.get(active.id).status, 'completed');
+  await queue.stop();
+});
+
+test('queue prunes the oldest terminal record when history reaches its limit', async (t) => {
+  const filePath = await temporaryStore(t);
+  let tick = 0;
+  const queue = new PersistentJobQueue({
+    filePath,
+    maxJobs: 2,
+    clock: () => new Date(1700000000000 + tick++).toISOString(),
+    processor: async (payload) => payload.value,
+  });
+
+  await queue.initialize();
+  await queue.start();
+  const first = await queue.enqueue({ value: 'first' });
+  const second = await queue.enqueue({ value: 'second' });
+
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (queue.get(first.id)?.status === 'completed'
+      && queue.get(second.id)?.status === 'completed') break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  await queue.enqueue({ value: 'third' });
+  assert.equal(queue.list().length, 2);
+  assert.equal(queue.get(first.id), null);
   await queue.stop();
 });
 
