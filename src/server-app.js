@@ -628,7 +628,7 @@ export async function createRednoteApp(options = {}) {
       && isExternalDouyinConfigured(externalDouyinConfig);
     const cookie = selectRequestCookie(resolvedInput, body);
 
-    if (useExternalDouyinDownload) {
+    if (useExternalDouyinDownload && download) {
       const downloaded = await downloadDouyinViaExternalServiceImpl({
         input: resolvedInput,
         config: externalDouyinConfig,
@@ -703,7 +703,7 @@ export async function createRednoteApp(options = {}) {
 
   async function handleJobCreate(request, response) {
     const body = await readJsonBody(request);
-    const input = typeof body.input === 'string' ? body.input.trim() : '';
+    const input = typeof body?.input === 'string' ? body.input.trim() : '';
     if (!input) {
       sendJson(request, response, 400, {
         ok: false,
@@ -721,7 +721,7 @@ export async function createRednoteApp(options = {}) {
 
     const job = await jobQueue.enqueue({
       input,
-      download: body.download !== false,
+      download: body?.download !== false,
     });
     sendJson(request, response, 202, {
       ok: true,
@@ -1009,6 +1009,11 @@ export async function createRednoteApp(options = {}) {
         downloadDir: settings.downloadDir,
         configPath: settings.appConfigPath,
         statePath: settings.appStatePath,
+        jobStorePath: settings.jobStorePath,
+      },
+      jobs: {
+        concurrency: settings.jobQueueConcurrency,
+        ...jobQueue.getStats(),
       },
       telegram: {
         ...config.telegram,
@@ -1162,6 +1167,8 @@ export async function createRednoteApp(options = {}) {
     settings.log.log(`download dir: ${settings.downloadDir}`);
     settings.log.log(`config file: ${settings.appConfigPath}`);
     settings.log.log(`state file: ${settings.appStatePath}`);
+    settings.log.log(`job store: ${settings.jobStorePath}`);
+    settings.log.log(`[jobs] queue concurrency: ${settings.jobQueueConcurrency}`);
     if (legacyMigration.config || legacyMigration.state) {
       settings.log.log('[config] migrated legacy app files into the dedicated config directory');
     }
