@@ -7,6 +7,7 @@ import {
   getAppConfigPath,
   getAppStatePath,
   getPublicConfig,
+  loadAppConfig,
   looksLikeLegacyDownloadEntry,
   mergeAppConfig,
   migrateLegacyAppFiles,
@@ -84,7 +85,12 @@ test('saved config and state files are private on POSIX systems', async () => {
 
   assert.equal((await stat(configPath)).mode & 0o777, 0o600);
   assert.equal((await stat(statePath)).mode & 0o777, 0o600);
-  assert.equal((await stat(path.dirname(configPath))).mode & 0o777, 0o700);
+
+  // Loading an older, permissive file must tighten it without changing its parent directory.
+  await chmod(configPath, 0o644);
+  await loadAppConfig(configPath);
+  assert.equal((await stat(configPath)).mode & 0o777, 0o600);
+  assert.equal((await stat(path.dirname(configPath))).mode & 0o777, 0o755);
 });
 
 test('sanitizeAppState keeps a non-negative telegram offset', () => {
