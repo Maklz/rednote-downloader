@@ -25,11 +25,17 @@ test('video thumbnails are generated once and reused for an unchanged source', a
   });
   const source = await stat(sourcePath);
   const input = { sourcePath, size: source.size, modifiedAt: source.mtime.toISOString() };
-  const first = await service.getVideoThumbnail(input);
-  const second = await service.getVideoThumbnail(input);
+  const [first, second] = await Promise.all([
+    service.getVideoThumbnail(input),
+    service.getVideoThumbnail(input),
+  ]);
   assert.equal(first, second);
   assert.equal(calls, 1);
   assert.equal(await readFile(first, 'utf8'), 'jpeg-thumbnail');
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(cacheDirectory)).mode & 0o777, 0o700);
+    assert.equal((await stat(first)).mode & 0o777, 0o600);
+  }
 });
 
 test('video thumbnail cache key changes when the source changes', async (t) => {
