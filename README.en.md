@@ -100,6 +100,17 @@ Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The 
 
 Platform identification is centralized in `src/platform-registry.js` instead of being duplicated across server code. The registry currently includes RedNote (`xhs`), X (`x`) and Douyin (`douyin`); matching supports each registered domain and its subdomains, while unknown hosts remain `unknown`. A shared metadata normalizer provides stable platform ID, source URL, title, description, post ID, media type and author fields. This is an extension foundation, not a claim that unintegrated platforms can already be downloaded.
 
+## Automated Maintenance
+
+The service runs a bounded maintenance pass at startup and then on a daily interval by default. It removes only generated thumbnail-cache JPEGs older than the configured cache TTL and recognized FFmpeg temporary files older than the temporary-file TTL. It never deletes downloaded media or user files.
+
+The same pass checks indexed media paths against their configured roots, canonical paths, file type, size and modification time. If stale entries are found, it invalidates the cached index so the next Library request rebuilds it; it does not delete media files. Roots that are temporarily unavailable are reported separately and are not treated as deleted content.
+
+- `POST /api/maintenance/run` — run an authenticated maintenance pass immediately.
+- `MAINTENANCE_INTERVAL_MS` — interval in milliseconds (default 86400000 / 24 hours).
+- `THUMBNAIL_CACHE_TTL_MS` — generated thumbnail retention (default 30 days).
+- `TEMPORARY_FILE_TTL_MS` — temporary-file retention (default 1 hour).
+
 ## Media Library Backups
 
 The authenticated backup API protects the media-library index and user metadata (collections, favorites, and item-to-collection assignments). It does not copy downloaded media binaries, application configuration, Telegram credentials, cookies, or queued job payloads. Back up the persistent `/data` volume separately to preserve original media files.
