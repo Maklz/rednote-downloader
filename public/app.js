@@ -1754,7 +1754,7 @@ async function loadOperationsPanel({ quiet = false } = {}) {
       const meta = document.createElement('span');
       const date = backup.modifiedAt ? new Date(backup.modifiedAt).toLocaleString() : '';
       const size = Number(backup.bytes || 0);
-      meta.textContent = `${t('ops.modified')}: ${date} · ${t('ops.bytes')}: ${formatBytes(size)}`;
+      meta.textContent = `${t('ops.modified')}: ${date} · ${t('ops.bytes')}: ${formatMediaBytes(size)}`;
       details.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'backup-row-actions';
