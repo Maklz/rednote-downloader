@@ -1635,10 +1635,33 @@ export async function createRednoteApp(options = {}) {
       }
 
       if (request.method === 'GET' && url.pathname === '/api/backups') {
-        sendJson(request, response, 200, { ok: true, backups: await backupService.list() }, { 'Cache-Control': 'no-store' });\n        return;\n      }\n\n      if (request.method === 'POST' && url.pathname === '/api/backups') {\n        const backup = await backupService.create();\n        sendJson(request, response, 201, { ok: true, backup });\n        return;\n      }\n\n      if (request.method === 'POST' && url.pathname === '/api/backups/verify') {
-        const body = await readJsonBody(request);\n        sendJson(request, response, 200, { ok: true, backup: await backupService.verify(body.fileName) });\n        return;\n      }\n\n      if (request.method === 'POST' && url.pathname === '/api/backups/restore') {
-        const body = await readJsonBody(request);\n        if (body.confirm !== true) {\n          sendJson(request, response, 400, { ok: false, error: 'Set confirm=true to restore a backup.' });
-          return;\n        }\n        sendJson(request, response, 200, { ok: true, backup: await backupService.restore(body.fileName) });\n        return;\n      }\n\n      if (request.method === 'GET' && url.pathname === '/api/library/thumbnail') {
+        sendJson(request, response, 200, { ok: true, backups: await backupService.list() }, { 'Cache-Control': 'no-store' });
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/backups') {
+        const backup = await backupService.create();
+        sendJson(request, response, 201, { ok: true, backup });
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/backups/verify') {
+        const body = await readJsonBody(request);
+        sendJson(request, response, 200, { ok: true, backup: await backupService.verify(body.fileName) });
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/backups/restore') {
+        const body = await readJsonBody(request);
+        if (body.confirm !== true) {
+          sendJson(request, response, 400, { ok: false, error: 'Set confirm=true to restore a backup.' });
+          return;
+        }
+        sendJson(request, response, 200, { ok: true, backup: await backupService.restore(body.fileName) });
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/library/thumbnail') {
         await handleMediaLibraryThumbnail(request, response, url);
         return;
       }
