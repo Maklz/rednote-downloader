@@ -96,6 +96,16 @@ The web UI includes a Queue tab with live status polling, history filters, queue
 
 Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The queue runs up to two jobs concurrently by default. Records are stored at `/data/config/jobs.json`; queued and interrupted jobs are recovered after a container restart. The default history limit is 500 records.
 
+## Personal Media Library
+
+The web UI includes a Library tab for browsing media already stored on the server. It scans the configured download directory and the external Douyin output directory without moving or copying files.
+
+The authenticated endpoints require `X-Admin-Token`:
+- `GET /api/library`: list indexed media. Supports `q` (filename/path search), `type=image|video`, and `limit` (maximum 1,000 returned records; scan is capped at 5,000 files).
+- `POST /api/library/delete`: delete a regular file by its configured root ID (`downloads` or `douyin`) and relative path. The server resolves and validates the target against the selected root; paths outside the media roots and symbolic links are rejected.
+
+The library currently indexes common image and video extensions, shows previews, file size and modification time, and links files to a source job when that job's output directory is known. Local video previews support HTTP byte ranges for seeking.
+
 ## Environment Variables
 
 - `HOST`: bind address, default `0.0.0.0` in Docker.
