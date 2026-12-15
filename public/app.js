@@ -1663,6 +1663,7 @@ libraryType.addEventListener('change', () => loadMediaLibrary().catch(() => {}))
 libraryPlatform.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryAfter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryBefore.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+librarySearch.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 librarySearch.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') loadMediaLibrary().catch(() => {});
 });
