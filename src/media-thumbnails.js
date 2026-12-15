@@ -57,8 +57,11 @@ export class MediaThumbnailService {
         '-ss', '00:00:00',
         '-i', path.resolve(sourcePath),
         '-frames:v', '1',
+        '-threads', '1',
+        '-max_alloc', '134217728',
         '-vf', 'scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2',
         '-q:v', '5',
+        '-fs', '8388608',
         '-y',
         temporaryPath,
       ], {
