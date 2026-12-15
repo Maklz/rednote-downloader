@@ -79,9 +79,11 @@ export class PersistentMediaLibraryStore {
       data.files = Array.isArray(files) ? files : [];
       data.indexedAt = new Date().toISOString();
       data.scanStats = scanStats && typeof scanStats === 'object' ? scanStats : null;
-      const activeIds = new Set(data.files.map((file) => file.id));
-      for (const id of Object.keys(data.items)) {
-        if (!activeIds.has(id)) delete data.items[id];
+      if (!data.scanStats?.truncated) {
+        const activeIds = new Set(data.files.map((file) => file.id));
+        for (const id of Object.keys(data.items)) {
+          if (!activeIds.has(id)) delete data.items[id];
+        }
       }
       return { indexedAt: data.indexedAt, total: data.files.length };
     });
@@ -89,6 +91,13 @@ export class PersistentMediaLibraryStore {
 
   getItem(id) {
     return this.data.items[id] || { favorite: false, collectionIds: [] };
+  }
+
+  async removeItem(id) {
+    return this.mutate((data) => {
+      delete data.items[id];
+      return true;
+    });
   }
 
   async setItem(id, patch) {
