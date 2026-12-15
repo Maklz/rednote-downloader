@@ -498,6 +498,14 @@ test('media library lists supported files and safely deletes only files inside i
   assert.equal(collectionItems.json.files.length, 1);
   assert.deepEqual(collectionItems.json.files[0].collectionIds, [createdCollection.json.collection.id]);
 
+  const removedCollection = await requestJson(
+    `${origin}/api/library/collections/${createdCollection.json.collection.id}`,
+    { method: 'DELETE', headers },
+  );
+  assert.equal(removedCollection.response.status, 200);
+  const unassigned = await requestJson(`${origin}/api/library?type=image&q=cover`, { headers });
+  assert.deepEqual(unassigned.json.files[0].collectionIds, []);
+
   const preview = await fetch(`${origin}${filtered.json.files[0].url}`, {
     headers: { Range: 'bytes=1-2' },
   });
