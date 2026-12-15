@@ -49,6 +49,9 @@ const jobsStatusFilter = document.querySelector('#jobs-status-filter');
 const refreshLibraryButton = document.querySelector('#refresh-library-button');
 const librarySearch = document.querySelector('#library-search');
 const libraryType = document.querySelector('#library-type');
+const libraryPlatform = document.querySelector('#library-platform');
+const libraryAfter = document.querySelector('#library-after');
+const libraryBefore = document.querySelector('#library-before');
 const libraryStatusEl = document.querySelector('#library-status');
 const libraryStatsEl = document.querySelector('#library-stats');
 const libraryGridEl = document.querySelector('#library-grid');
@@ -82,6 +85,11 @@ const TRANSLATIONS = {
     'library.refresh': '刷新媒体库',
     'library.search': '搜索文件名或路径',
     'library.type': '类型',
+    'library.platform': '平台',
+    'library.allPlatforms': '全部平台',
+    'library.unknown': '未知',
+    'library.from': '开始日期',
+    'library.to': '结束日期',
     'library.all': '全部文件',
     'library.images': '图片',
     'library.videos': '视频',
@@ -258,6 +266,11 @@ const TRANSLATIONS = {
     'library.refresh': 'Refresh Library',
     'library.search': 'Search filename or path',
     'library.type': 'Type',
+    'library.platform': 'Platform',
+    'library.allPlatforms': 'All platforms',
+    'library.unknown': 'Unknown',
+    'library.from': 'From date',
+    'library.to': 'To date',
     'library.all': 'All files',
     'library.images': 'Images',
     'library.videos': 'Videos',
@@ -1461,7 +1474,8 @@ function renderMediaLibrary(data) {
         <div class="library-card-body">
           <strong class="library-file-name" title="${escapeHtml(file.relativePath)}">${escapeHtml(file.name)}</strong>
           <div class="library-file-meta">
-            <span>${escapeHtml(file.rootLabel)} · ${escapeHtml(formatMediaBytes(file.size))}</span>
+            <span>${escapeHtml(file.rootLabel)} · ${escapeHtml(file.platform || 'unknown')} · ${escapeHtml(formatMediaBytes(file.size))}</span>
+            ${file.author ? `<span>${escapeHtml(file.author)}</span>` : ''}
             <span>${escapeHtml(new Date(file.modifiedAt).toLocaleString())}</span>
           </div>
           <div class="library-card-actions">
@@ -1481,6 +1495,9 @@ async function loadMediaLibrary({ quiet = false } = {}) {
     const params = new URLSearchParams({ limit: '1000' });
     if (librarySearch.value.trim()) params.set('q', librarySearch.value.trim());
     if (libraryType.value) params.set('type', libraryType.value);
+    if (libraryPlatform.value) params.set('platform', libraryPlatform.value);
+    if (libraryAfter.value) params.set('after', libraryAfter.value);
+    if (libraryBefore.value) params.set('before', libraryBefore.value);
     const data = await fetchJson(`/api/library?${params.toString()}`);
     renderMediaLibrary(data);
     if (!quiet) setMessage(libraryStatusEl, '');
@@ -1643,6 +1660,9 @@ jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
 jobsListEl.addEventListener('click', handleJobAction);
 refreshLibraryButton.addEventListener('click', () => loadMediaLibrary().catch(() => {}));
 libraryType.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryPlatform.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryAfter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryBefore.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 librarySearch.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') loadMediaLibrary().catch(() => {});
 });
@@ -1650,9 +1670,6 @@ libraryGridEl.addEventListener('click', handleLibraryAction);
 window.setInterval(() => {
   if (document.querySelector('#tab-jobs')?.classList.contains('active')) {
     loadJobs({ quiet: true }).catch(() => {});
-  }
-  if (document.querySelector('#tab-library')?.classList.contains('active')) {
-    loadMediaLibrary({ quiet: true }).catch(() => {});
   }
 }, 5000);
 tabButtons.forEach((button) => {
