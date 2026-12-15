@@ -79,7 +79,7 @@ export class MediaLibraryBackupService {
       const stamp = createdAt.replace(/[:.]/g, '-');
       const fileName = `${BACKUP_PREFIX}${stamp}-${randomUUID()}.json`;
       const target = path.join(this.directory, fileName);
-      const temporary = `${target}.tmp`;
+      const temporary = `${target}.${randomUUID()}.tmp`;
       try {
         await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
         if (process.platform !== 'win32') await chmod(temporary, 0o600);
@@ -130,10 +130,9 @@ export class MediaLibraryBackupService {
 
   async restore(fileName) {
     return this.withLock(async () => {
-      const verified = await this.readAndVerify(fileName);
-      const document = JSON.parse(await readFile(path.join(this.directory, fileName), 'utf8'));
+      const document = await this.readBackup(fileName);
       await this.store.replaceSnapshot(document.payload);
-      return { ...verified, restored: true };
+      return { ...this.toPublicBackup(fileName, document), restored: true };
     });
   }
 
