@@ -1123,3 +1123,94 @@ select:focus {
     border-radius: 20px;
   }
 }
+
+
+/* Persistent media job queue */
+.jobs-filter {
+  width: min(220px, 100%);
+  margin-left: auto;
+}
+.job-list {
+  display: grid;
+  gap: 10px;
+}
+.job-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.job-item-main {
+  min-width: 0;
+  flex: 1;
+}
+.job-item-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.job-item-heading strong {
+  overflow-wrap: anywhere;
+}
+.job-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(99, 91, 255, 0.1);
+  color: var(--primary-strong);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.job-state-running { background: rgba(217, 145, 30, 0.14); color: #96600a; }
+.job-state-completed { background: rgba(12, 139, 93, 0.12); color: var(--success); }
+.job-state-failed { background: rgba(199, 61, 99, 0.12); color: var(--danger); }
+.job-state-cancelled { background: rgba(102, 112, 133, 0.12); color: var(--muted); }
+.job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  color: var(--muted-soft);
+  font-size: 11px;
+}
+.job-meta code {
+  overflow-wrap: anywhere;
+}
+.job-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.button-small {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.job-stat strong {
+  font-size: 24px;
+}
+@media (max-width: 640px) {
+  .job-item {
+    flex-direction: column;
+  }
+  .job-actions {
+    width: 100%;
+  }
+  .jobs-filter {
+    width: 100%;
+    margin-left: 0;
+  }
+}
