@@ -64,6 +64,7 @@ export class MediaLibraryBackupService {
     return this.withLock(async () => {
       await this.ensureDirectory();
       await this.store.load();
+      await this.store.writeChain;
       const payload = this.store.snapshot();
       const createdAt = this.clock().toISOString();
       const document = {
