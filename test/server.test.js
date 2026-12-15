@@ -303,6 +303,60 @@ test('resolve limits simultaneous requests and releases capacity after completio
   assert.equal(retry.status, 200);
 });
 
+test('persistent job API requires admin auth and exposes queued download lifecycle', async (t) => {
+  const protectedApp = await createTestApp(t);
+  const unauthorized = await requestJson(`${protectedApp.origin}/api/jobs`, {
+    method: 'POST',
+    body: { input: 'https://x.com/demo/status/unauthorized', download: false },
+  });
+  assert.equal(unauthorized.response.status, 401);
+
+  const { origin } = await createTestApp(t, {
+    adminToken: 'jobs-secret',
+    dependencies: {
+      async resolveNote(input) {
+        return {
+          noteId: input.split('/').pop(),
+          title: 'Queued job test',
+          description: '',
+          type: 'normal',
+          media: [],
+        };
+      },
+    },
+  });
+
+  const created = await requestJson(`${origin}/api/jobs`, {
+    method: 'POST',
+    headers: { 'X-Admin-Token': 'jobs-secret' },
+    body: { input: 'https://x.com/demo/status/queued-1', download: false },
+  });
+  assert.equal(created.response.status, 202);
+  assert.equal(created.json.job.status, 'queued');
+  assert.ok(created.response.headers.get('location'));
+
+  let job = created.json.job;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const current = await requestJson(`${origin}/api/jobs/${job.id}`, {
+      headers: { 'X-Admin-Token': 'jobs-secret' },
+    });
+    assert.equal(current.response.status, 200);
+    job = current.json.job;
+    if (job.status === 'completed' || job.status === 'failed') break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  assert.equal(job.status, 'completed');
+  assert.equal(job.result.note.noteId, 'queued-1');
+
+  const listing = await requestJson(`${origin}/api/jobs?status=completed`, {
+    headers: { 'X-Admin-Token': 'jobs-secret' },
+  });
+  assert.equal(listing.response.status, 200);
+  assert.equal(listing.json.jobs.length, 1);
+  assert.equal(listing.json.stats.completed, 1);
+});
+
 test('media proxy rejects symlinks that resolve outside allowed media directories', async (t) => {
   const { origin, rootDir } = await createTestApp(t);
   const secretPath = path.join(rootDir, 'outside-secret.txt');
