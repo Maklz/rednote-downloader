@@ -227,6 +227,24 @@
                 <option value="video" data-i18n="library.videos">Видео</option>
               </select>
             </label>
+            <label class="field library-type">
+              <span data-i18n="library.platform">Платформа</span>
+              <select id="library-platform">
+                <option value="" data-i18n="library.allPlatforms">Все платформы</option>
+                <option value="xhs">Xiaohongshu</option>
+                <option value="x">X</option>
+                <option value="douyin">Douyin</option>
+                <option value="unknown" data-i18n="library.unknown">Неизвестно</option>
+              </select>
+            </label>
+            <label class="field library-date">
+              <span data-i18n="library.from">С даты</span>
+              <input id="library-after" type="date">
+            </label>
+            <label class="field library-date">
+              <span data-i18n="library.to">По дату</span>
+              <input id="library-before" type="date">
+            </label>
           </div>
           <p id="library-status" class="status" aria-live="polite"></p>
           <div id="library-grid" class="library-grid" aria-live="polite"></div>
