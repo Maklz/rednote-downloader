@@ -56,6 +56,7 @@ const libraryCollectionName = document.querySelector('#library-collection-name')
 const createLibraryCollectionButton = document.querySelector('#create-library-collection');
 const libraryCollectionFilter = document.querySelector('#library-collection-filter');
 const libraryFavoritesOnly = document.querySelector('#library-favorites-only');
+const libraryDuplicatesOnly = document.querySelector('#library-duplicates-only');
 const deleteLibraryCollectionButton = document.querySelector('#delete-library-collection');
 const libraryStatusEl = document.querySelector('#library-status');
 const libraryStatsEl = document.querySelector('#library-stats');
@@ -121,6 +122,9 @@ const TRANSLATIONS = {
     'library.collectionNameRequired': '请输入收藏集名称。',
     'library.collectionDeleteConfirm': '删除当前收藏集？媒体文件不会被删除。',
     'library.deleteCollection': '删除收藏集',
+    'library.duplicatesOnly': '仅显示重复文件',
+    'library.duplicate': '重复文件',
+    'library.duplicateGroups': '重复组',
     'library.deleteConfirm': '确定从服务器删除这个文件吗？此操作无法撤销。',
     'library.deleted': '文件已删除。',
     'library.deleteFailed': '删除文件失败',
@@ -315,6 +319,9 @@ const TRANSLATIONS = {
     'library.collectionNameRequired': 'Enter a collection name.',
     'library.collectionDeleteConfirm': 'Delete this collection? Media files will not be deleted.',
     'library.deleteCollection': 'Delete collection',
+    'library.duplicatesOnly': 'Duplicates only',
+    'library.duplicate': 'Duplicate',
+    'library.duplicateGroups': 'Duplicate groups',
     'library.deleteConfirm': 'Delete this file from the server? This cannot be undone.',
     'library.deleted': 'File deleted.',
     'library.deleteFailed': 'Failed to delete file',
@@ -1483,6 +1490,7 @@ function renderMediaLibrary(data) {
     ['total', stats.total || 0],
     ['imageCount', stats.images || 0],
     ['videoCount', stats.videos || 0],
+    ['duplicateGroups', stats.duplicateGroups || 0],
   ].map(([key, value]) => `
     <article class="diag-card">
       <span class="diag-label">${escapeHtml(t(`library.${key}`))}</span>
@@ -1508,6 +1516,7 @@ function renderMediaLibrary(data) {
         <div class="library-preview library-preview-${escapeHtml(file.type)}">${preview}</div>
         <div class="library-card-body">
           <strong class="library-file-name" title="${escapeHtml(file.relativePath)}">${escapeHtml(file.name)}</strong>
+          ${file.duplicateCount > 1 ? `<span class="library-duplicate-badge">${escapeHtml(t('library.duplicate'))} · ${Number(file.duplicateCount)}</span>` : ''}
           <div class="library-file-meta">
             <span>${escapeHtml(file.rootLabel)} · ${escapeHtml(file.platform || 'unknown')} · ${escapeHtml(formatMediaBytes(file.size))}</span>
             ${file.author ? `<span>${escapeHtml(file.author)}</span>` : ''}
@@ -1540,6 +1549,7 @@ async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
     if (libraryBefore.value) params.set('before', libraryBefore.value);
     if (libraryCollectionFilter.value) params.set('collection', libraryCollectionFilter.value);
     if (libraryFavoritesOnly.checked) params.set('favorites', '1');
+    if (libraryDuplicatesOnly.checked) params.set('duplicates', '1');
     if (refresh) params.set('refresh', '1');
     const data = await fetchJson(`/api/library?${params.toString()}`);
     renderMediaLibrary(data);
@@ -1774,6 +1784,7 @@ libraryCollectionName.addEventListener('keydown', (event) => {
 });
 libraryCollectionFilter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryFavoritesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
+libraryDuplicatesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryGridEl.addEventListener('change', (event) => {
   const select = event.target.closest('[data-library-collection]');
   if (select) updateLibraryCollection(select.dataset.libraryId, select.value).catch((error) => {
