@@ -12,7 +12,7 @@ function clone(value) {
 function normalizeJob(value) {
   if (!value || typeof value !== 'object'
     || typeof value.id !== 'string'
-    || typeof value.payload !== 'object'
+    || !value.payload || typeof value.payload !== 'object'
     || !VALID_STATUSES.has(value.status)) {
     return null;
   }
@@ -204,6 +204,14 @@ export class PersistentJobQueue {
         job.startedAt = this.clock();
         job.updatedAt = job.startedAt;
         await this.persist();
+
+        if (!this.started || this.stopped) {
+          job.status = 'queued';
+          job.startedAt = null;
+          job.updatedAt = this.clock();
+          await this.persist();
+          break;
+        }
 
         const task = this.execute(job);
         this.running.set(job.id, task);
