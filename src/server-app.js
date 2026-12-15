@@ -1011,7 +1011,8 @@ export async function createRednoteApp(options = {}) {
 
       settings.log.error('[http] request failed', request.method, url.pathname, error);
 
-      sendJson(request, response, 502, {
+      const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 502;
+      sendJson(request, response, statusCode, {
         ok: false,
         error: error instanceof Error ? error.message : 'Unknown error',
       });
