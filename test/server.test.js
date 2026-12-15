@@ -92,6 +92,15 @@ test('admin endpoints require the configured token and only echo allowed CORS or
   assert.equal(blocked.response.headers.get('access-control-allow-origin'), null);
 });
 
+test('admin endpoints fail closed when no admin token is configured', async (t) => {
+  const { origin } = await createTestApp(t);
+
+  const result = await requestJson(`${origin}/api/config`);
+  assert.equal(result.response.status, 401);
+  assert.equal(result.json.ok, false);
+  assert.match(result.json.error, /REDNOTE_ADMIN_TOKEN/);
+});
+
 test('config writes persist to disk and return a masked public snapshot', async (t) => {
   const { origin, app } = await createTestApp(t, {
     adminToken: 'secret-token',
