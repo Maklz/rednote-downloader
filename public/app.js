@@ -1601,7 +1601,7 @@ async function handleLibraryAction(event) {
   }
 }
 
-async function updateLibraryCollection(fileId, collectionId) {
+async function updateLibraryCollection(fileId) {
   const selected = libraryGridEl.querySelector(`[data-library-collection][data-library-id="${CSS.escape(fileId)}"]`);
   const allIds = selected?.value ? [selected.value] : [];
   await fetchJson(`/api/library/items/${encodeURIComponent(fileId)}`, {
@@ -1787,7 +1787,7 @@ libraryFavoritesOnly.addEventListener('change', () => loadMediaLibrary().catch((
 libraryDuplicatesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryGridEl.addEventListener('change', (event) => {
   const select = event.target.closest('[data-library-collection]');
-  if (select) updateLibraryCollection(select.dataset.libraryId, select.value).catch((error) => {
+  if (select) updateLibraryCollection(select.dataset.libraryId).catch((error) => {
     setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
   });
 });
