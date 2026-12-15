@@ -7,7 +7,8 @@ This service is intended for personal, self-hosted use. Do not expose its HTTP p
 - Set a long, unique `REDNOTE_ADMIN_TOKEN` before starting the service. Administrative endpoints fail closed when it is missing. Send the value in the `X-Admin-Token` header.
 - Configure `TELEGRAM_ALLOWED_CHAT_IDS` with the numeric Telegram user or group chat IDs that are allowed to control the bot. The Telegram runtime stays disabled when the allowlist is empty.
 - Keep the persistent `/data` volume private. The application writes configuration, state, and the persistent job store with restrictive POSIX permissions where supported.
-- All `/api/jobs` endpoints require the admin token. Job payloads and results are stored under the configured job-store path (default `/data/config/jobs.json`); do not put credentials or cookies in job input.
+- All `/api/jobs` and `/api/library` endpoints require the admin token. Job payloads and results are stored under the configured job-store path (default `/data/config/jobs.json`); do not put credentials or cookies in job input.
+- The media library scans only the configured download and Douyin output roots, skips hidden entries and symlinks, and bounds recursive scanning. Deletion accepts a root ID plus a relative path, then resolves and validates the target before unlinking; it never accepts arbitrary absolute paths.
 - Do not commit `.env`, Telegram bot tokens, cookies, or configuration files containing credentials.
 - Put the service behind an authenticated VPN or a reverse proxy with TLS and access control if remote access is required. Restrict inbound access to the application port at the firewall.
 
