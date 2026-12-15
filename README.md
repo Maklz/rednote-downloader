@@ -66,6 +66,10 @@
 
 任务状态：`queued`、`running`、`completed`、`failed`、`cancelled`。队列默认最多并行执行 2 个任务；任务记录保存在 `/data/config/jobs.json`，容器重启后未完成任务会重新排队。历史记录默认最多保留 500 条。
 
+## 平台注册表与来源元数据
+
+平台识别已集中到 `src/platform-registry.js`，避免在服务端多个位置重复维护域名判断。当前注册 RedNote（`xhs`）、X（`x`）和 Douyin（`douyin`）；识别同时支持注册域名及其子域名，并对未知平台返回 `unknown`。统一元数据规范化器输出平台 ID、来源 URL、标题、描述、作品 ID、媒体类型和作者字段。该注册表是扩展基础，不代表尚未接入的平台已经具备下载能力。
+
 ## Personal Media Library
 
 网页新增 Library / 媒体库标签，用于浏览服务器已经保存的媒体文件。索引范围是配置的下载目录和外部 Douyin 输出目录，不会移动或复制原文件。
