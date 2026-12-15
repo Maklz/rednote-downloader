@@ -131,8 +131,9 @@ export class PersistentJobQueue {
     };
     this.jobs.push(job);
     await this.persist();
+    const acceptedJob = clone(job);
     void this.pump();
-    return clone(job);
+    return acceptedJob;
   }
 
   get(id) {
