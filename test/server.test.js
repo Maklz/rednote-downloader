@@ -383,6 +383,59 @@ test('persistent job API requires admin auth and exposes queued download lifecyc
   assert.equal(listing.json.stats.completed, 1);
 });
 
+test('failed persistent jobs can be retried through the authenticated API', async (t) => {
+  let attempts = 0;
+  const { origin } = await createTestApp(t, {
+    adminToken: 'retry-secret',
+    dependencies: {
+      async resolveNote(input) {
+        attempts += 1;
+        if (attempts === 1) throw new Error('temporary upstream failure');
+        return {
+          noteId: input.split('/').pop(),
+          title: 'Retry test',
+          description: '',
+          type: 'normal',
+          media: [],
+        };
+      },
+    },
+  });
+  const headers = { 'X-Admin-Token': 'retry-secret', 'Content-Type': 'application/json' };
+  const created = await requestJson(`${origin}/api/jobs`, {
+    method: 'POST',
+    headers,
+    body: { input: 'https://x.com/demo/status/retry', download: false },
+  });
+  assert.equal(created.response.status, 202);
+
+  let failedJob = created.json.job;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const current = await requestJson(`${origin}/api/jobs/${failedJob.id}`, { headers });
+    failedJob = current.json.job;
+    if (failedJob.status === 'failed') break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(failedJob.status, 'failed');
+
+  const retried = await requestJson(`${origin}/api/jobs/${failedJob.id}/retry`, {
+    method: 'POST',
+    headers,
+  });
+  assert.equal(retried.response.status, 202);
+  assert.notEqual(retried.json.job.id, failedJob.id);
+
+  let completedJob = retried.json.job;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const current = await requestJson(`${origin}/api/jobs/${completedJob.id}`, { headers });
+    completedJob = current.json.job;
+    if (completedJob.status === 'completed' || completedJob.status === 'failed') break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(completedJob.status, 'completed');
+  assert.equal(attempts, 2);
+});
+
 test('media proxy rejects symlinks that resolve outside allowed media directories', async (t) => {
   const { origin, rootDir } = await createTestApp(t);
   const secretPath = path.join(rootDir, 'outside-secret.txt');
