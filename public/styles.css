@@ -1220,6 +1220,7 @@ select:focus {
 .library-toolbar {
   display: flex;
   align-items: end;
+  flex-wrap: wrap;
   gap: 12px;
   margin: 18px 0;
 }
@@ -1228,7 +1229,10 @@ select:focus {
   min-width: 180px;
 }
 .library-type {
-  width: min(220px, 35%);
+  width: min(180px, 22%);
+}
+.library-date {
+  width: min(160px, 18%);
 }
 .library-grid {
   display: grid;
@@ -1291,7 +1295,8 @@ select:focus {
     align-items: stretch;
     flex-direction: column;
   }
-  .library-type {
+  .library-type,
+  .library-date {
     width: 100%;
   }
   .library-grid {
