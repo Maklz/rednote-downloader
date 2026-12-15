@@ -35,6 +35,7 @@ import {
 
 const DEFAULT_ADMIN_HEADER_NAME = 'X-Admin-Token';
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
+const DEFAULT_RESOLVE_REQUEST_CONCURRENCY = 4;
 const ADMIN_PATHS = new Set([
   '/api/config',
   '/api/telegram/status',
@@ -145,16 +146,33 @@ function isPathInside(candidate, root) {
 
 function readJsonBody(request) {
   return new Promise((resolve, reject) => {
+    const declaredLength = Number(request.headers['content-length'] || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BODY_BYTES) {
+      const error = new Error('Request body too large');
+      error.statusCode = 413;
+      request.resume();
+      reject(error);
+      return;
+    }
+
     // Buffered as bytes, not appended as strings: a multi-byte character split
     // across two chunks would otherwise decode into replacement characters.
     const chunks = [];
     let size = 0;
+    let settled = false;
 
     request.on('data', (chunk) => {
+      if (settled) return;
       size += chunk.length;
       if (size > MAX_REQUEST_BODY_BYTES) {
-        reject(new Error('Request body too large'));
-        request.destroy();
+        settled = true;
+        chunks.length = 0;
+        const error = new Error('Request body too large');
+        error.statusCode = 413;
+        reject(error);
+        // Drain the remainder so the server can return a proper 413 response
+        // instead of resetting the connection while parsing the request.
+        request.resume();
         return;
       }
 
@@ -162,6 +180,8 @@ function readJsonBody(request) {
     });
 
     request.on('end', () => {
+      if (settled) return;
+      settled = true;
       if (!size) {
         resolve({});
         return;
@@ -174,7 +194,12 @@ function readJsonBody(request) {
       }
     });
 
-    request.on('error', reject);
+    request.on('error', (error) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    });
   });
 }
 
@@ -326,6 +351,7 @@ export function buildServerOptions(options = {}) {
     corsAllowedOrigins: new Set(corsAllowedOrigins.map(normalizeOrigin).filter(Boolean)),
     batchResolveConcurrency: normalizePositiveInt(options.batchResolveConcurrency ?? env.BATCH_RESOLVE_CONCURRENCY, 3),
     mediaDownloadConcurrency: normalizePositiveInt(options.mediaDownloadConcurrency ?? env.MEDIA_DOWNLOAD_CONCURRENCY, 3),
+    resolveRequestConcurrency: normalizePositiveInt(options.resolveRequestConcurrency ?? env.RESOLVE_REQUEST_CONCURRENCY, DEFAULT_RESOLVE_REQUEST_CONCURRENCY),
     douyinDownloaderOutputDir: buildExternalDouyinConfig(env).outputDir,
     staticRoutes: options.staticRoutes || DEFAULT_STATIC_ROUTES,
     log: options.log || console,
@@ -367,6 +393,7 @@ export async function createRednoteApp(options = {}) {
   let appState = await loadAppState(settings.appStatePath);
   let telegramBot = null;
   let telegramRuntimeConfig = null;
+  let activeResolveRequests = 0;
 
   function buildCorsHeaders(request) {
     const origin = normalizeOrigin(request?.headers.origin || '');
@@ -652,6 +679,18 @@ export async function createRednoteApp(options = {}) {
   }
 
   async function handleResolve(request, response, url) {
+    if (activeResolveRequests >= settings.resolveRequestConcurrency) {
+      sendJson(request, response, 429, {
+        ok: false,
+        error: 'Too many resolve requests are already running. Retry shortly.',
+      }, {
+        'Retry-After': '2',
+      });
+      return;
+    }
+
+    activeResolveRequests += 1;
+    try {
     const queryInput = url.searchParams.get('input');
     const queryDownload = url.searchParams.get('download');
     const body = request.method === 'POST' ? await readJsonBody(request) : {};
@@ -699,6 +738,9 @@ export async function createRednoteApp(options = {}) {
       note: result.note,
       download: result.download,
     });
+    } finally {
+      activeResolveRequests -= 1;
+    }
   }
 
   async function handleStatic(response, pathname) {
