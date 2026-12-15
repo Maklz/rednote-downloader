@@ -12,6 +12,7 @@ test('platform registry identifies supported share hosts and subdomains', () => 
   assert.equal(detectPlatform('https://xhslink.com/a/abc'), 'xhs');
   assert.equal(detectPlatform('https://mobile.twitter.com/user/status/123'), 'x');
   assert.equal(detectPlatform('https://v.douyin.com/abc/'), 'douyin');
+  assert.equal(detectPlatform('https://v.iesdouyin.com/abc/'), 'douyin');
   assert.equal(detectPlatform('https://notdouyin.com/abc'), 'unknown');
   assert.equal(detectPlatform('javascript:alert(1)'), 'unknown');
   assert.equal(detectPlatform('not a url'), 'unknown');
