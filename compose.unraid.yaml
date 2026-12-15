@@ -1,6 +1,6 @@
 services:
   rednote-downloader:
-    image: icekale/rednote-downloader:v0.2.25
+    image: ghcr.io/maklz/rednote-downloader:latest
     container_name: rednote-downloader
     ports:
       - "3000:3000"
