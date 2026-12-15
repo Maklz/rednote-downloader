@@ -23,7 +23,7 @@ export class MaintenanceService {
     if (!thumbnailDirectory) throw new TypeError('MaintenanceService requires thumbnailDirectory.');
     this.thumbnailDirectory = path.resolve(thumbnailDirectory);
     this.integrityCheck = integrityCheck;
-    this.intervalMs = positiveInt(intervalMs, DEFAULT_INTERVAL_MS);
+    this.intervalMs = Math.min(2_147_483_647, positiveInt(intervalMs, DEFAULT_INTERVAL_MS));
     this.cacheTtlMs = positiveInt(cacheTtlMs, DEFAULT_CACHE_TTL_MS);
     this.tempTtlMs = positiveInt(tempTtlMs, DEFAULT_TEMP_TTL_MS);
     this.clock = clock;
