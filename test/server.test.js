@@ -742,3 +742,70 @@ test('shared media filename helper is served as a browser module', async (t) => 
   assert.equal(response.headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.match(text, /export function inferMediaFileName/);
 });
+
+test('backup and maintenance APIs require admin authentication and support the full operations flow', async (t) => {
+  const maintenanceReport = {
+    ranAt: '2026-12-15T12:00:00.000Z',
+    cache: { removed: 2, inspected: 5 },
+    integrity: { checked: 7, stale: 0, indexInvalidated: false, unavailableRoots: [] },
+  };
+  const maintenanceService = {
+    start() {},
+    async stop() {},
+    async runNow() { return maintenanceReport; },
+  };
+  const { origin, app } = await createTestApp(t, {
+    adminToken: 'operations-test-token',
+    maintenanceService,
+  });
+  const headers = { 'X-Admin-Token': 'operations-test-token' };
+
+  const deniedBackups = await requestJson(`${origin}/api/backups`);
+  assert.equal(deniedBackups.response.status, 401);
+
+  const deniedMaintenance = await requestJson(`${origin}/api/maintenance/run`, { method: 'POST' });
+  assert.equal(deniedMaintenance.response.status, 401);
+
+  const created = await requestJson(`${origin}/api/backups`, { method: 'POST', headers });
+  assert.equal(created.response.status, 201);
+  assert.equal(created.json.ok, true);
+  assert.match(created.json.backup.fileName, /^media-library-/);
+  assert.match(created.json.backup.checksum, /^[a-f0-9]{64}$/);
+
+  const listed = await requestJson(`${origin}/api/backups`, { headers });
+  assert.equal(listed.response.status, 200);
+  assert.equal(listed.json.backups.length, 1);
+  assert.equal(listed.json.backups[0].fileName, created.json.backup.fileName);
+
+  const verified = await requestJson(`${origin}/api/backups/verify`, {
+    method: 'POST',
+    headers,
+    body: { fileName: created.json.backup.fileName },
+  });
+  assert.equal(verified.response.status, 200);
+  assert.equal(verified.json.backup.checksum, created.json.backup.checksum);
+
+  const unconfirmedRestore = await requestJson(`${origin}/api/backups/restore`, {
+    method: 'POST',
+    headers,
+    body: { fileName: created.json.backup.fileName },
+  });
+  assert.equal(unconfirmedRestore.response.status, 400);
+
+  const restored = await requestJson(`${origin}/api/backups/restore`, {
+    method: 'POST',
+    headers,
+    body: { fileName: created.json.backup.fileName, confirm: true },
+  });
+  assert.equal(restored.response.status, 200);
+  assert.equal(restored.json.backup.restored, true);
+
+  const maintenance = await requestJson(`${origin}/api/maintenance/run`, {
+    method: 'POST',
+    headers,
+  });
+  assert.equal(maintenance.response.status, 200);
+  assert.deepEqual(maintenance.json.report, maintenanceReport);
+  assert.equal(app.settings.backupDir, path.join(path.dirname(app.settings.appConfigPath), 'backups'));
+});
+
