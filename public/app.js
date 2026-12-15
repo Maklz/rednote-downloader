@@ -129,6 +129,7 @@ const TRANSLATIONS = {
     'library.sortSmallest': '文件最小优先',
     'library.selectPage': '选择本页',
     'library.selected': '已选择',
+    'library.selectionLimit': '批量操作最多选择 100 个项目。',
     'library.bulkFavorite': '加入收藏',
     'library.bulkCollectionPlaceholder': '为所选项目选择收藏集',
     'library.bulkAddCollection': '加入收藏集',
@@ -348,6 +349,7 @@ const TRANSLATIONS = {
     'library.sortSmallest': 'Smallest first',
     'library.selectPage': 'Select this page',
     'library.selected': 'Selected',
+    'library.selectionLimit': 'Bulk actions are limited to 100 items. Deselect some items first.',
     'library.bulkFavorite': 'Add favorites',
     'library.bulkCollectionPlaceholder': 'Choose a collection for selected items',
     'library.bulkAddCollection': 'Add to collection',
@@ -1728,6 +1730,10 @@ async function openLibraryViewer(button) {
 async function runLibraryBulkAction(action, extra = {}) {
   const ids = [...librarySelectedIds];
   if (!ids.length) return;
+  if (ids.length > 100) {
+    setMessage(libraryStatusEl, t('library.selectionLimit'), 'error');
+    return;
+  }
   if (action === 'delete' && !window.confirm(t('library.bulkDeleteConfirm'))) return;
   libraryBulkFavoriteButton.disabled = true;
   libraryBulkAddCollectionButton.disabled = true;
@@ -1979,6 +1985,11 @@ libraryCollectionName.addEventListener('keydown', (event) => {
 libraryGridEl.addEventListener('change', (event) => {
   const checkbox = event.target.closest('[data-library-select]');
   if (checkbox) {
+    if (checkbox.checked && !librarySelectedIds.has(checkbox.dataset.libraryId) && librarySelectedIds.size >= 100) {
+      checkbox.checked = false;
+      setMessage(libraryStatusEl, t('library.selectionLimit'), 'error');
+      return;
+    }
     if (checkbox.checked) librarySelectedIds.add(checkbox.dataset.libraryId);
     else librarySelectedIds.delete(checkbox.dataset.libraryId);
     updateLibrarySelectionControls();
@@ -1997,7 +2008,7 @@ libraryCollectionFilter.addEventListener('change', () => { libraryOffset = 0; li
 libraryFavoritesOnly.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
 libraryDuplicatesOnly.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
 librarySearch.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
-librarySort.addEventListener('change', () => { libraryOffset = 0; loadMediaLibrary().catch(() => {}); });
+librarySort.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
 libraryPagePreviousButton.addEventListener('click', () => {
   libraryOffset = Math.max(0, libraryOffset - LIBRARY_PAGE_SIZE);
   loadMediaLibrary().catch(() => {});
@@ -2009,10 +2020,29 @@ libraryPageNextButton.addEventListener('click', () => {
 librarySelectPageButton.addEventListener('click', () => {
   const visible = [...libraryGridEl.querySelectorAll('[data-library-select]')];
   const allSelected = visible.length > 0 && visible.every((checkbox) => librarySelectedIds.has(checkbox.dataset.libraryId));
-  for (const checkbox of visible) {
-    if (allSelected) librarySelectedIds.delete(checkbox.dataset.libraryId);
-    else librarySelectedIds.add(checkbox.dataset.libraryId);
-    checkbox.checked = !allSelected;
+  if (allSelected) {
+    for (const checkbox of visible) {
+      librarySelectedIds.delete(checkbox.dataset.libraryId);
+      checkbox.checked = false;
+    }
+  } else {
+    let remaining = 100 - librarySelectedIds.size;
+    for (const checkbox of visible) {
+      if (librarySelectedIds.has(checkbox.dataset.libraryId)) {
+        checkbox.checked = true;
+        continue;
+      }
+      if (remaining > 0) {
+        librarySelectedIds.add(checkbox.dataset.libraryId);
+        checkbox.checked = true;
+        remaining -= 1;
+      } else {
+        checkbox.checked = false;
+      }
+    }
+    if (remaining === 0 && visible.some((checkbox) => !librarySelectedIds.has(checkbox.dataset.libraryId))) {
+      setMessage(libraryStatusEl, t('library.selectionLimit'), 'error');
+    }
   }
   updateLibrarySelectionControls();
 });
