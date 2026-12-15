@@ -214,6 +214,23 @@
             <button id="refresh-library-button" type="button" class="button" data-i18n="library.refresh">刷新媒体库</button>
           </div>
           <div id="library-stats" class="diagnostics-grid"></div>
+          <div class="library-collections-toolbar">
+            <label class="field library-collection-create">
+              <span data-i18n="library.newCollection">Новая коллекция</span>
+              <input id="library-collection-name" type="text" maxlength="80" placeholder="Collection name">
+            </label>
+            <button id="create-library-collection" type="button" class="button" data-i18n="library.createCollection">Создать коллекцию</button>
+            <label class="field library-collection-filter">
+              <span data-i18n="library.collection">Коллекция</span>
+              <select id="library-collection-filter">
+                <option value="" data-i18n="library.allCollections">Все коллекции</option>
+              </select>
+            </label>
+            <label class="library-favorites-toggle">
+              <input id="library-favorites-only" type="checkbox">
+              <span data-i18n="library.favoritesOnly">Только избранное</span>
+            </label>
+          </div>
           <div class="library-toolbar">
             <label class="field library-search">
               <span data-i18n="library.search">搜索文件名或路径</span>
