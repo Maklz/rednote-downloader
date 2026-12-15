@@ -122,6 +122,8 @@ The authenticated backup API protects the media-library index and user metadata 
 
 Backups are stored under `/data/config/backups` by default. Configure `BACKUP_DIR` to change the location and `BACKUP_MAX_COUNT` to change retention (default 20, maximum 100). Restore replaces the library index and metadata; it does not delete or move media files.
 
+In the **Media Library → Maintenance & backups** panel, the web UI can create a backup, verify its checksum, restore a selected snapshot (with explicit confirmation), and run maintenance on demand. All operations require administrator authentication.
+
 ## Personal Media Library
 
 The web UI includes a Library tab for browsing media already stored on the server. It scans the configured download directory and the external Douyin output directory without moving or copying files.
