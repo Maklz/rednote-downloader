@@ -1,6 +1,6 @@
 import http from 'node:http';
 import path from 'node:path';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { access, lstat, mkdir, readFile, readdir, realpath, stat, unlink } from 'node:fs/promises';
@@ -757,9 +757,16 @@ export async function createRednoteApp(options = {}) {
       && roots.findIndex((entry) => path.resolve(entry.path) === path.resolve(root.path)) === index);
   }
 
+  async function hashMediaFile(filePath) {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(filePath)) hash.update(chunk);
+    return hash.digest('hex');
+  }
+
   async function scanMediaLibrary() {
     const roots = getMediaLibraryRoots();
     const jobs = jobQueue.list({ limit: settings.jobHistoryLimit });
+    const previousFiles = new Map(mediaLibraryStore.snapshot().files.map((file) => [file.id, file]));
     const files = [];
     const seenPaths = new Set();
     const skippedRoots = [];
@@ -808,6 +815,14 @@ export async function createRednoteApp(options = {}) {
             const fileStat = await lstat(absolutePath);
             if (!fileStat.isFile() || fileStat.isSymbolicLink()) continue;
             const modifiedAt = fileStat.mtime.toISOString();
+            const id = `${root.id}:${relativePath}`;
+            const previous = previousFiles.get(id);
+            let sha256 = null;
+            if (fileStat.size <= 256 * 1024 * 1024) {
+              sha256 = previous && previous.size === fileStat.size && previous.modifiedAt === modifiedAt
+                ? previous.sha256 || null
+                : await hashMediaFile(absolutePath);
+            }
             const matchingJob = jobs.find((job) => {
               const outputDir = job.result?.download?.outputDir;
               return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
@@ -826,7 +841,7 @@ export async function createRednoteApp(options = {}) {
               // External downloads without a source URL retain their root-derived platform.
             }
             files.push({
-              id: `${root.id}:${relativePath}`,
+              id,
               root: root.id,
               rootLabel: root.label,
               relativePath,
@@ -837,6 +852,7 @@ export async function createRednoteApp(options = {}) {
               author,
               size: fileStat.size,
               modifiedAt,
+              sha256,
               jobId: matchingJob?.id || null,
               sourceUrl,
             });
@@ -847,11 +863,28 @@ export async function createRednoteApp(options = {}) {
       }
     }
 
+    const duplicateGroups = new Map();
+    for (const file of files) {
+      if (!file.sha256) continue;
+      const group = duplicateGroups.get(file.sha256) || [];
+      group.push(file);
+      duplicateGroups.set(file.sha256, group);
+    }
+    for (const group of duplicateGroups.values()) {
+      if (group.length < 2) continue;
+      for (const file of group) {
+        file.duplicateCount = group.length;
+        file.duplicateGroup = file.sha256.slice(0, 12);
+      }
+    }
+
     files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
     return {
       files,
       stats: {
         total: files.length,
+        duplicateGroups: [...duplicateGroups.values()].filter((group) => group.length > 1).length,
+        duplicateFiles: files.filter((file) => file.duplicateCount > 1).length,
         images: files.filter((file) => file.type === 'image').length,
         videos: files.filter((file) => file.type === 'video').length,
         scannedRoots: roots.length - skippedRoots.length,
@@ -905,6 +938,7 @@ export async function createRednoteApp(options = {}) {
     const beforeTime = before ? Date.parse(`${before}T23:59:59.999Z`) : null;
     const collection = url.searchParams.get('collection') || '';
     const favoritesOnly = url.searchParams.get('favorites') === '1';
+    const duplicatesOnly = url.searchParams.get('duplicates') === '1';
     const filtered = files.filter((file) => {
       const modifiedTime = Date.parse(file.modifiedAt);
       if (type && file.type !== type) return false;
@@ -912,6 +946,7 @@ export async function createRednoteApp(options = {}) {
       if (afterTime !== null && Number.isFinite(afterTime) && modifiedTime < afterTime) return false;
       if (beforeTime !== null && Number.isFinite(beforeTime) && modifiedTime > beforeTime) return false;
       if (favoritesOnly && !file.favorite) return false;
+      if (duplicatesOnly && !(file.duplicateCount > 1)) return false;
       if (collection && !file.collectionIds.includes(collection)) return false;
       if (query && ![file.relativePath, file.author, file.sourceUrl, file.platform].some((value) => String(value || '').toLowerCase().includes(query))) return false;
       return true;
@@ -925,6 +960,8 @@ export async function createRednoteApp(options = {}) {
         images: filtered.filter((file) => file.type === 'image').length,
         videos: filtered.filter((file) => file.type === 'video').length,
         indexedTotal: snapshot.files.length,
+        duplicateGroups: snapshot.scanStats?.duplicateGroups || 0,
+        duplicateFiles: snapshot.scanStats?.duplicateFiles || 0,
         indexedAt: snapshot.indexedAt,
         scannedRoots: snapshot.scanStats?.scannedRoots || 0,
         skippedRoots: snapshot.scanStats?.skippedRoots || [],
