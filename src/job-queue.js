@@ -181,7 +181,7 @@ export class PersistentJobQueue {
   }
 
   async persist() {
-    const snapshot = JSON.stringify({ version: 1, jobs: this.jobs }, null, 2) + '\\n';
+    const snapshot = JSON.stringify({ version: 1, jobs: this.jobs }, null, 2) + '\n';
     this.persistChain = this.persistChain.then(async () => {
       const tempPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
       await writeFile(tempPath, snapshot, { encoding: 'utf8', mode: 0o600 });
