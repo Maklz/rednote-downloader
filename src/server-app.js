@@ -762,6 +762,7 @@ export async function createRednoteApp(options = {}) {
     const files = [];
     const seenPaths = new Set();
     const skippedRoots = [];
+    let scannedFiles = 0;
 
     for (const root of roots) {
       let canonicalRoot;
@@ -773,7 +774,7 @@ export async function createRednoteApp(options = {}) {
       }
 
       const pending = [{ directory: canonicalRoot, relative: '', depth: 0 }];
-      while (pending.length && files.length < 5000) {
+      while (pending.length && files.length < 5000 && scannedFiles < 20000) {
         const current = pending.pop();
         let entries;
         try {
@@ -795,6 +796,7 @@ export async function createRednoteApp(options = {}) {
             continue;
           }
           if (!entry.isFile()) continue;
+          scannedFiles += 1;
           const extension = path.extname(entry.name).toLowerCase();
           if (!MEDIA_LIBRARY_EXTENSIONS.has(extension) || seenPaths.has(absolutePath)) continue;
           seenPaths.add(absolutePath);
@@ -805,7 +807,8 @@ export async function createRednoteApp(options = {}) {
           if (query && !relativePath.toLowerCase().includes(query)) continue;
 
           try {
-            const fileStat = await stat(absolutePath);
+            const fileStat = await lstat(absolutePath);
+            if (!fileStat.isFile() || fileStat.isSymbolicLink()) continue;
             const matchingJob = jobs.find((job) => {
               const outputDir = job.result?.download?.outputDir;
               return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
@@ -843,7 +846,7 @@ export async function createRednoteApp(options = {}) {
         videos: files.filter((file) => file.type === 'video').length,
         scannedRoots: roots.length - skippedRoots.length,
         skippedRoots,
-        truncated: total >= 5000,
+        truncated: total >= 5000 || scannedFiles >= 20000,
       },
     };
   }
