@@ -54,3 +54,15 @@ test('replacing media index prunes metadata for files no longer present', async 
   assert.equal(persisted.files.length, 1);
   assert.ok(persisted.indexedAt);
 });
+
+
+test('truncated index refresh preserves metadata for files beyond the scan boundary', async (t) => {
+  const { store } = await createStore(t);
+  await store.load();
+  await store.setItem('downloads:unseen.mp4', { favorite: true });
+  await store.replaceIndex([{ id: 'downloads:first.mp4', root: 'downloads', relativePath: 'first.mp4' }], {
+    total: 1,
+    truncated: true,
+  });
+  assert.equal(store.getItem('downloads:unseen.mp4').favorite, true);
+});
