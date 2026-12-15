@@ -499,6 +499,58 @@ test('media library lists supported files and safely deletes only files inside i
   assert.deepEqual(Buffer.from(await readFile(outsideImage)), Buffer.from([1, 2, 3]));
 });
 
+test('media library associates files with source platform and author metadata', async (t) => {
+  const { origin, rootDir } = await createTestApp(t, {
+    adminToken: 'library-meta-secret',
+    dependencies: {
+      async resolveNote(input) {
+        return {
+          noteId: 'library-meta',
+          title: 'Library metadata',
+          description: '',
+          type: 'normal',
+          author: { nickname: 'Alice Example', userId: 'alice' },
+          media: [],
+        };
+      },
+      async downloadMedia(media, title, noteId, downloadDir) {
+        return { outputDir: downloadDir, files: [], external: false };
+      },
+    },
+  });
+  const downloadDir = path.join(rootDir, 'downloads');
+  const mediaDir = path.join(downloadDir, 'alice');
+  await mkdir(mediaDir, { recursive: true });
+  await writeFile(path.join(mediaDir, 'alice-video.mp4'), Buffer.from([1, 2, 3]));
+
+  const headers = { 'X-Admin-Token': 'library-meta-secret' };
+  const created = await requestJson(`${origin}/api/jobs`, {
+    method: 'POST',
+    headers,
+    body: { input: 'https://x.com/alice/status/12345', download: true },
+  });
+  assert.equal(created.response.status, 202);
+
+  let job = created.json.job;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const current = await requestJson(`${origin}/api/jobs/${job.id}`, { headers });
+    job = current.json.job;
+    if (job.status === 'completed' || job.status === 'failed') break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(job.status, 'completed');
+
+  const listed = await requestJson(
+    `${origin}/api/library?platform=x&q=alice&after=2000-01-01&before=2100-01-01`,
+    { headers },
+  );
+  assert.equal(listed.response.status, 200);
+  assert.equal(listed.json.files.length, 1);
+  assert.equal(listed.json.files[0].platform, 'x');
+  assert.equal(listed.json.files[0].author, 'Alice Example');
+  assert.equal(listed.json.files[0].sourceUrl, 'https://x.com/alice/status/12345');
+});
+
 test('media proxy rejects symlinks that resolve outside allowed media directories', async (t) => {
   const { origin, rootDir } = await createTestApp(t);
   const secretPath = path.join(rootDir, 'outside-secret.txt');
