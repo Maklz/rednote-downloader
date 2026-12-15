@@ -3,7 +3,7 @@ import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
-import { access, mkdir, readFile, realpath, stat } from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, readdir, realpath, stat, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import packageMeta from '../package.json' with { type: 'json' };
 import { mapWithConcurrency, normalizePositiveInt } from './async-utils.js';
@@ -42,6 +42,7 @@ const ADMIN_PATHS = new Set([
   '/api/telegram/status',
   '/api/diagnostics',
   '/api/jobs',
+  '/api/library',
 ]);
 
 const DEFAULT_STATIC_ROUTES = new Map([
@@ -442,7 +443,7 @@ export async function createRednoteApp(options = {}) {
   }
 
   function isAdminPath(pathname) {
-    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/');
+    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/') || pathname.startsWith('/api/library/');
   }
 
   function isAdminAuthorized(request) {
@@ -737,6 +738,139 @@ export async function createRednoteApp(options = {}) {
       Location: `/api/jobs/${job.id}`,
       'Cache-Control': 'no-store',
     });
+  }
+
+  const MEDIA_LIBRARY_EXTENSIONS = new Set([
+    '.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi',
+    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic',
+  ]);
+
+  function getMediaLibraryRoots() {
+    return [
+      { id: 'downloads', label: 'Downloads', path: settings.downloadDir },
+      { id: 'douyin', label: 'Douyin', path: settings.douyinDownloaderOutputDir },
+    ].filter((root, index, roots) => root.path
+      && roots.findIndex((entry) => path.resolve(entry.path) === path.resolve(root.path)) === index);
+  }
+
+  async function listMediaLibrary(url) {
+    const query = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
+    const type = url.searchParams.get('type') || '';
+    const limit = Math.min(1000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '500', 10) || 500));
+    const roots = getMediaLibraryRoots();
+    const jobs = jobQueue.list({ limit: settings.jobHistoryLimit });
+    const files = [];
+    const skippedRoots = [];
+
+    for (const root of roots) {
+      let canonicalRoot;
+      try {
+        canonicalRoot = await realpath(root.path);
+      } catch {
+        skippedRoots.push(root.id);
+        continue;
+      }
+
+      const pending = [{ directory: canonicalRoot, relative: '', depth: 0 }];
+      while (pending.length && files.length < 5000) {
+        const current = pending.pop();
+        let entries;
+        try {
+          entries = await readdir(current.directory, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+
+        for (const entry of entries) {
+          if (!entry.name || entry.name.startsWith('.')) continue;
+          const relativePath = path.join(current.relative, entry.name);
+          const absolutePath = path.join(current.directory, entry.name);
+          if (entry.isDirectory()) {
+            if (current.depth < 6) pending.push({
+              directory: absolutePath,
+              relative: relativePath,
+              depth: current.depth + 1,
+            });
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          const extension = path.extname(entry.name).toLowerCase();
+          if (!MEDIA_LIBRARY_EXTENSIONS.has(extension)) continue;
+          const mediaType = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic'].includes(extension)
+            ? 'image'
+            : 'video';
+          if (type && type !== mediaType) continue;
+          if (query && !relativePath.toLowerCase().includes(query)) continue;
+
+          try {
+            const fileStat = await stat(absolutePath);
+            const matchingJob = jobs.find((job) => {
+              const outputDir = job.result?.download?.outputDir;
+              return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
+            });
+            files.push({
+              id: `${root.id}:${relativePath}`,
+              root: root.id,
+              rootLabel: root.label,
+              relativePath,
+              name: entry.name,
+              extension,
+              type: mediaType,
+              size: fileStat.size,
+              modifiedAt: fileStat.mtime.toISOString(),
+              url: `/api/media?${new URLSearchParams({ path: absolutePath, filename: entry.name, inline: '1' })}`,
+              downloadUrl: `/api/media?${new URLSearchParams({ path: absolutePath, filename: entry.name })}`,
+              jobId: matchingJob?.id || null,
+              sourceUrl: matchingJob?.payload?.input || null,
+            });
+          } catch {
+            // A file can disappear between directory enumeration and stat.
+          }
+        }
+      }
+    }
+
+    files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+    const total = files.length;
+    return {
+      ok: true,
+      files: files.slice(0, limit),
+      stats: {
+        total,
+        images: files.filter((file) => file.type === 'image').length,
+        videos: files.filter((file) => file.type === 'video').length,
+        scannedRoots: roots.length - skippedRoots.length,
+        skippedRoots,
+        truncated: total >= 5000,
+      },
+    };
+  }
+
+  async function deleteMediaLibraryFile(request, response) {
+    const body = await readJsonBody(request);
+    const rootId = typeof body?.root === 'string' ? body.root : '';
+    const relativePath = typeof body?.path === 'string' ? body.path : '';
+    const root = getMediaLibraryRoots().find((entry) => entry.id === rootId);
+    if (!root || !relativePath || path.isAbsolute(relativePath)) {
+      sendJson(request, response, 400, { ok: false, error: 'A valid library root and relative file path are required.' });
+      return;
+    }
+
+    const canonicalRoot = await realpath(root.path);
+    const candidate = path.resolve(canonicalRoot, relativePath);
+    if (!isPathInside(candidate, canonicalRoot) || candidate === canonicalRoot) {
+      sendJson(request, response, 400, { ok: false, error: 'The requested path is outside the media library.' });
+      return;
+    }
+
+    const [canonicalTarget, targetStat] = await Promise.all([realpath(candidate), lstat(candidate)]);
+    if (!isPathInside(canonicalTarget, canonicalRoot) || !targetStat.isFile() || targetStat.isSymbolicLink()) {
+      sendJson(request, response, 400, { ok: false, error: 'Only regular files inside the media library can be deleted.' });
+      return;
+    }
+
+    await unlink(candidate);
+    sendJson(request, response, 200, { ok: true, deleted: relativePath });
   }
 
   async function handleJobsList(request, response, url) {
@@ -1122,6 +1256,18 @@ export async function createRednoteApp(options = {}) {
 
       if (request.method === 'POST' && url.pathname === '/api/config') {
         await handleConfigWrite(request, response);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/library') {
+        sendJson(request, response, 200, await listMediaLibrary(url), {
+          'Cache-Control': 'no-store',
+        });
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/library/delete') {
+        await deleteMediaLibraryFile(request, response);
         return;
       }
 
