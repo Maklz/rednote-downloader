@@ -61,6 +61,20 @@ const deleteLibraryCollectionButton = document.querySelector('#delete-library-co
 const libraryStatusEl = document.querySelector('#library-status');
 const libraryStatsEl = document.querySelector('#library-stats');
 const libraryGridEl = document.querySelector('#library-grid');
+const librarySort = document.querySelector('#library-sort');
+const librarySelectPageButton = document.querySelector('#library-select-page');
+const librarySelectionCount = document.querySelector('#library-selection-count');
+const libraryBulkFavoriteButton = document.querySelector('#library-bulk-favorite');
+const libraryBulkCollection = document.querySelector('#library-bulk-collection');
+const libraryBulkAddCollectionButton = document.querySelector('#library-bulk-add-collection');
+const libraryBulkDeleteButton = document.querySelector('#library-bulk-delete');
+const libraryPagePreviousButton = document.querySelector('#library-page-previous');
+const libraryPageNextButton = document.querySelector('#library-page-next');
+const libraryPageLabel = document.querySelector('#library-page-label');
+const libraryViewer = document.querySelector('#library-viewer');
+const libraryViewerTitle = document.querySelector('#library-viewer-title');
+const libraryViewerContent = document.querySelector('#library-viewer-content');
+const libraryViewerCloseButton = document.querySelector('#library-viewer-close');
 const diagnosticsCardsEl = document.querySelector('#diagnostics-cards');
 const diagnosticsChecksEl = document.querySelector('#diagnostics-checks');
 const diagnosticsHintsEl = document.querySelector('#diagnostics-hints');
@@ -77,6 +91,10 @@ let latestNote = null;
 let latestDownload = null;
 let latestDiagnostics = null;
 let latestResults = [];
+let libraryOffset = 0;
+let libraryTotal = 0;
+const LIBRARY_PAGE_SIZE = 48;
+const librarySelectedIds = new Set();
 
 const UI_LANGUAGE_STORAGE_KEY = 'rednote-ui-language';
 const TRANSLATIONS = {
@@ -100,6 +118,28 @@ const TRANSLATIONS = {
     'library.images': '图片',
     'library.videos': '视频',
     'library.empty': '没有找到媒体文件。先下载一些内容。',
+    'library.sort': '排序方式',
+    'library.sortNewest': '最新优先',
+    'library.sortOldest': '最早优先',
+    'library.sortName': '名称 A–Z',
+    'library.sortNameDesc': '名称 Z–A',
+    'library.sortLargest': '文件最大优先',
+    'library.sortSmallest': '文件最小优先',
+    'library.selectPage': '选择本页',
+    'library.selected': '已选择',
+    'library.bulkFavorite': '加入收藏',
+    'library.bulkCollectionPlaceholder': '为所选项目选择收藏集',
+    'library.bulkAddCollection': '加入收藏集',
+    'library.bulkDelete': '删除所选项目',
+    'library.bulkDeleteConfirm': '从服务器永久删除所选媒体文件？此操作无法撤销。',
+    'library.bulkUpdated': '所选媒体项目已更新。',
+    'library.bulkDeleted': '所选文件已删除。',
+    'library.previous': '上一页',
+    'library.next': '下一页',
+    'library.pageOf': '第 {page} 页，共 {pages} 页 · {total} 个项目',
+    'library.closeViewer': '关闭',
+    'library.openViewer': '打开预览',
+    'library.thumbnailUnavailable': '预览不可用',
     'library.loading': '正在扫描媒体目录...',
     'library.failed': '加载媒体库失败',
     'library.total': '文件总数',
@@ -297,6 +337,28 @@ const TRANSLATIONS = {
     'library.images': 'Images',
     'library.videos': 'Videos',
     'library.empty': 'No media files found. Download some content first.',
+    'library.sort': 'Sort by',
+    'library.sortNewest': 'Newest first',
+    'library.sortOldest': 'Oldest first',
+    'library.sortName': 'Name A–Z',
+    'library.sortNameDesc': 'Name Z–A',
+    'library.sortLargest': 'Largest first',
+    'library.sortSmallest': 'Smallest first',
+    'library.selectPage': 'Select this page',
+    'library.selected': 'Selected',
+    'library.bulkFavorite': 'Add favorites',
+    'library.bulkCollectionPlaceholder': 'Choose a collection for selected items',
+    'library.bulkAddCollection': 'Add to collection',
+    'library.bulkDelete': 'Delete selected',
+    'library.bulkDeleteConfirm': 'Permanently delete the selected media files from the server? This cannot be undone.',
+    'library.bulkUpdated': 'Selected media items updated.',
+    'library.bulkDeleted': 'Selected files deleted.',
+    'library.previous': 'Previous',
+    'library.next': 'Next',
+    'library.pageOf': 'Page {page} of {pages} · {total} items',
+    'library.closeViewer': 'Close',
+    'library.openViewer': 'Open preview',
+    'library.thumbnailUnavailable': 'Preview unavailable',
     'library.loading': 'Scanning media folders...',
     'library.failed': 'Failed to load media library',
     'library.total': 'Total files',
@@ -1480,11 +1542,20 @@ function formatMediaBytes(value) {
   return `${amount.toFixed(amount >= 100 ? 0 : 1)} ${units[unit]}`;
 }
 
+function updateLibrarySelectionControls() {
+  const count = librarySelectedIds.size;
+  librarySelectionCount.textContent = count ? `${t('library.selected')}: ${count}` : '';
+  libraryBulkFavoriteButton.disabled = count === 0;
+  libraryBulkAddCollectionButton.disabled = count === 0 || !libraryBulkCollection.value;
+  libraryBulkDeleteButton.disabled = count === 0;
+}
+
 function renderMediaLibrary(data) {
   const collections = data.collections || [];
   const selectedCollection = libraryCollectionFilter.value;
   libraryCollectionFilter.innerHTML = `<option value="">${escapeHtml(t('library.allCollections'))}</option>` + collections.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
   if (collections.some((item) => item.id === selectedCollection)) libraryCollectionFilter.value = selectedCollection;
+  libraryBulkCollection.innerHTML = `<option value="">${escapeHtml(t('library.bulkCollectionPlaceholder'))}</option>` + collections.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
   const stats = data.stats || {};
   libraryStatsEl.innerHTML = [
     ['total', stats.total || 0],
@@ -1499,20 +1570,33 @@ function renderMediaLibrary(data) {
   `).join('');
 
   const files = data.files || [];
+  libraryTotal = Number(data.pagination?.total ?? stats.total ?? files.length);
+  const page = Math.floor(libraryOffset / LIBRARY_PAGE_SIZE) + 1;
+  const pages = Math.max(1, Math.ceil(libraryTotal / LIBRARY_PAGE_SIZE));
+  libraryPageLabel.textContent = t('library.pageOf')
+    .replace('{page}', String(page))
+    .replace('{pages}', String(pages))
+    .replace('{total}', String(libraryTotal));
+  libraryPagePreviousButton.disabled = libraryOffset <= 0;
+  libraryPageNextButton.disabled = !data.pagination?.hasMore;
+  librarySelectPageButton.disabled = files.length === 0;
   if (!files.length) {
     libraryGridEl.innerHTML = `<p class="hint-empty">${escapeHtml(t('library.empty'))}</p>`;
+    updateLibrarySelectionControls();
     return;
   }
 
   libraryGridEl.innerHTML = files.map((file) => {
+    const previewData = `data-library-open="1" data-library-id="${escapeHtml(file.id)}" data-library-url="${escapeHtml(file.url)}" data-library-type="${escapeHtml(file.type)}" data-library-name="${escapeHtml(file.name)}"`;
     const preview = file.type === 'image'
-      ? `<img src="${escapeHtml(file.url)}" alt="${escapeHtml(file.name)}" loading="lazy">`
-      : `<video src="${escapeHtml(file.url)}" controls preload="metadata" playsinline></video>`;
+      ? `<button class="library-preview-button" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${escapeHtml(file.url)}" alt="${escapeHtml(file.name)}" loading="lazy"></button>`
+      : `<button class="library-preview-button library-video-thumbnail" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${escapeHtml(file.thumbnailUrl || '')}" alt="${escapeHtml(file.name)}" loading="lazy"><span aria-hidden="true">▶</span></button>`;
     const source = file.sourceUrl
       ? `<a href="${escapeHtml(file.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('library.source'))}</a>`
       : '';
     return `
       <article class="library-card">
+        <label class="library-card-select"><input type="checkbox" data-library-select="1" data-library-id="${escapeHtml(file.id)}" ${librarySelectedIds.has(file.id) ? 'checked' : ''}><span>${escapeHtml(t('library.selected'))}</span></label>
         <div class="library-preview library-preview-${escapeHtml(file.type)}">${preview}</div>
         <div class="library-card-body">
           <strong class="library-file-name" title="${escapeHtml(file.relativePath)}">${escapeHtml(file.name)}</strong>
@@ -1536,12 +1620,14 @@ function renderMediaLibrary(data) {
       </article>
     `;
   }).join('');
+  updateLibrarySelectionControls();
 }
 
 async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
   if (!quiet) setMessage(libraryStatusEl, t('library.loading'));
   try {
-    const params = new URLSearchParams({ limit: '1000' });
+    const [sort, order] = librarySort.value.split(':');
+    const params = new URLSearchParams({ limit: String(LIBRARY_PAGE_SIZE), offset: String(libraryOffset), sort, order });
     if (librarySearch.value.trim()) params.set('q', librarySearch.value.trim());
     if (libraryType.value) params.set('type', libraryType.value);
     if (libraryPlatform.value) params.set('platform', libraryPlatform.value);
@@ -1557,6 +1643,42 @@ async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
   } catch (error) {
     if (!quiet) setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
     throw error;
+  }
+}
+
+async function openLibraryViewer(button) {
+  const fileName = button.dataset.libraryName || 'Media';
+  const fileUrl = button.dataset.libraryUrl;
+  const type = button.dataset.libraryType;
+  if (!fileUrl) return;
+  libraryViewerTitle.textContent = fileName;
+  libraryViewerContent.innerHTML = type === 'video'
+    ? `<video src="${escapeHtml(fileUrl)}" controls autoplay playsinline></video>`
+    : `<img src="${escapeHtml(fileUrl)}" alt="${escapeHtml(fileName)}">`;
+  if (!libraryViewer.open) libraryViewer.showModal();
+}
+
+async function runLibraryBulkAction(action, extra = {}) {
+  const ids = [...librarySelectedIds];
+  if (!ids.length) return;
+  if (action === 'delete' && !window.confirm(t('library.bulkDeleteConfirm'))) return;
+  libraryBulkFavoriteButton.disabled = true;
+  libraryBulkAddCollectionButton.disabled = true;
+  libraryBulkDeleteButton.disabled = true;
+  try {
+    const result = await fetchJson('/api/library/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ids, ...extra }),
+    });
+    librarySelectedIds.clear();
+    setMessage(libraryStatusEl, action === 'delete' ? t('library.bulkDeleted') : t('library.bulkUpdated'), 'success');
+    if (action === 'delete') libraryOffset = Math.min(libraryOffset, Math.max(0, Math.floor((libraryTotal - 1) / LIBRARY_PAGE_SIZE) * LIBRARY_PAGE_SIZE));
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    updateLibrarySelectionControls();
   }
 }
 
