@@ -214,6 +214,27 @@
             <button id="refresh-library-button" type="button" class="button" data-i18n="library.refresh">刷新媒体库</button>
           </div>
           <div id="library-stats" class="diagnostics-grid"></div>
+          <section class="card maintenance-panel" aria-labelledby="maintenance-title">
+            <div class="section-head">
+              <div>
+                <p class="section-kicker">OPERATIONS</p>
+                <h3 id="maintenance-title" data-i18n="ops.title">Обслуживание и резервные копии</h3>
+                <p class="section-note" data-i18n="ops.note">Управление резервными копиями медиатеки и проверкой целостности.</p>
+              </div>
+              <button id="refresh-ops-button" type="button" class="button button-small" data-i18n="ops.refresh">Обновить</button>
+            </div>
+            <div class="maintenance-actions">
+              <button id="create-backup-button" type="button" class="button button-primary" data-i18n="ops.createBackup">Создать резервную копию</button>
+              <button id="run-maintenance-button" type="button" class="button" data-i18n="ops.runMaintenance">Запустить проверку и очистку</button>
+            </div>
+            <p id="ops-status" class="status" aria-live="polite"></p>
+            <div class="maintenance-backups-head">
+              <strong data-i18n="ops.backups">Резервные копии медиатеки</strong>
+              <span id="backup-count" class="library-selection-count"></span>
+            </div>
+            <div id="backup-list" class="backup-list" aria-live="polite"></div>
+            <p class="section-note maintenance-footnote" data-i18n="ops.scope">Копии включают индекс, коллекции и избранное, но не сами медиафайлы и секреты. Восстановление заменяет текущие метаданные.</p>
+          </section>
           <div class="library-collections-toolbar">
             <label class="field library-collection-create">
               <span data-i18n="library.newCollection">Новая коллекция</span>
