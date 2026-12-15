@@ -691,53 +691,54 @@ export async function createRednoteApp(options = {}) {
 
     activeResolveRequests += 1;
     try {
-    const queryInput = url.searchParams.get('input');
-    const queryDownload = url.searchParams.get('download');
-    const body = request.method === 'POST' ? await readJsonBody(request) : {};
-    const input = body.input || queryInput;
-    const download = body.download ?? queryDownload === 'true';
+      const queryInput = url.searchParams.get('input');
+      const queryDownload = url.searchParams.get('download');
+      const body = request.method === 'POST' ? await readJsonBody(request) : {};
+      const input = body.input || queryInput;
+      const download = body.download ?? queryDownload === 'true';
 
-    if (!input || typeof input !== 'string') {
-      sendJson(request, response, 400, {
-        ok: false,
-        error: 'Missing required `input` string. You can send a Xiaohongshu share text, an x.com/twitter.com URL, or the full share text.',
-      });
-      return;
-    }
+      if (!input || typeof input !== 'string') {
+        sendJson(request, response, 400, {
+          ok: false,
+          error: 'Missing required `input` string. You can send a Xiaohongshu share text, an x.com/twitter.com URL, or the full share text.',
+        });
+        return;
+      }
 
-    const inputs = extractAllUrlsImpl(input);
+      const inputs = extractAllUrlsImpl(input);
 
-    if (inputs.length > 1) {
-      const results = await mapWithConcurrency(
-        inputs,
-        settings.batchResolveConcurrency,
-        async (resolvedInput) => {
-          try {
-            return await resolveInputResult(resolvedInput, body, download);
-          } catch (error) {
-            return {
-              input: resolvedInput,
-              ok: false,
-              error: error instanceof Error ? error.message : 'Unknown error',
-            };
-          }
-        },
-      );
+      if (inputs.length > 1) {
+        const results = await mapWithConcurrency(
+          inputs,
+          settings.batchResolveConcurrency,
+          async (resolvedInput) => {
+            try {
+              return await resolveInputResult(resolvedInput, body, download);
+            } catch (error) {
+              return {
+                input: resolvedInput,
+                ok: false,
+                error: error instanceof Error ? error.message : 'Unknown error',
+              };
+            }
+          },
+        );
 
+        sendJson(request, response, 200, {
+          ok: true,
+          batch: true,
+          results,
+        });
+        return;
+      }
+
+      const result = await resolveInputResult(input, body, download);
       sendJson(request, response, 200, {
         ok: true,
-        batch: true,
-        results,
+        note: result.note,
+        download: result.download,
       });
-      return;
-    }
 
-    const result = await resolveInputResult(input, body, download);
-    sendJson(request, response, 200, {
-      ok: true,
-      note: result.note,
-      download: result.download,
-    });
     } finally {
       activeResolveRequests -= 1;
     }
