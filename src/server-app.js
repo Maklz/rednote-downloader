@@ -760,6 +760,7 @@ export async function createRednoteApp(options = {}) {
     const roots = getMediaLibraryRoots();
     const jobs = jobQueue.list({ limit: settings.jobHistoryLimit });
     const files = [];
+    const seenPaths = new Set();
     const skippedRoots = [];
 
     for (const root of roots) {
@@ -795,7 +796,8 @@ export async function createRednoteApp(options = {}) {
           }
           if (!entry.isFile()) continue;
           const extension = path.extname(entry.name).toLowerCase();
-          if (!MEDIA_LIBRARY_EXTENSIONS.has(extension)) continue;
+          if (!MEDIA_LIBRARY_EXTENSIONS.has(extension) || seenPaths.has(absolutePath)) continue;
+          seenPaths.add(absolutePath);
           const mediaType = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.heic'].includes(extension)
             ? 'image'
             : 'video';
@@ -1043,14 +1045,51 @@ export async function createRednoteApp(options = {}) {
     if (localPath) {
       const { targetPath, fileStat } = await resolveAllowedLocalMediaPath(localPath);
       const fileName = requestedName || path.basename(targetPath);
-      response.writeHead(200, {
+      const range = request.headers.range;
+      let start = 0;
+      let end = Math.max(0, fileStat.size - 1);
+      let statusCode = 200;
+
+      if (range) {
+        const match = /^bytes=(\\d*)-(\\d*)$/.exec(range.trim());
+        if (!match || (!match[1] && !match[2]) || fileStat.size === 0) {
+          response.writeHead(416, { 'Content-Range': `bytes */${fileStat.size}` });
+          response.end();
+          return;
+        }
+        if (!match[1]) {
+          const suffixLength = Number.parseInt(match[2], 10);
+          if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+            response.writeHead(416, { 'Content-Range': `bytes */${fileStat.size}` });
+            response.end();
+            return;
+          }
+          start = Math.max(0, fileStat.size - suffixLength);
+        } else {
+          start = Number.parseInt(match[1], 10);
+          if (match[2]) end = Number.parseInt(match[2], 10);
+        }
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)
+          || start < 0 || start >= fileStat.size || end < start) {
+          response.writeHead(416, { 'Content-Range': `bytes */${fileStat.size}` });
+          response.end();
+          return;
+        }
+        end = Math.min(end, fileStat.size - 1);
+        statusCode = 206;
+      }
+
+      const contentLength = Math.max(0, end - start + 1);
+      const headers = {
         'Access-Control-Allow-Origin': '*',
         'Accept-Ranges': 'bytes',
         'Content-Disposition': buildDisposition(fileName, inline),
-        'Content-Length': String(fileStat.size),
+        'Content-Length': String(contentLength),
         'Content-Type': contentTypeFromMediaFileName(fileName),
-      });
-      await pipeline(createReadStream(targetPath), response);
+      };
+      if (statusCode === 206) headers['Content-Range'] = `bytes ${start}-${end}/${fileStat.size}`;
+      response.writeHead(statusCode, headers);
+      await pipeline(createReadStream(targetPath, { start, end }), response);
       return;
     }
 
