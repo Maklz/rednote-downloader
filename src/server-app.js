@@ -240,8 +240,8 @@ function buildDiagnosticsHints(context, language = 'zh') {
   if (!context.telegram.allowedChatIdsConfigured) {
     hints.push(
       isEnglish
-        ? 'Telegram currently has no Chat ID allowlist configured, so the bot will accept messages from any chat by default.'
-        : 'Telegram 目前没有配置 Chat ID 白名单，默认会接受所有会话。',
+        ? 'Telegram has no Chat ID allowlist. The bot is disabled until at least one trusted Chat ID is configured.'
+        : 'Telegram 尚未配置 Chat ID 白名单。至少添加一个可信 Chat ID 后，机器人才能启动。',
     );
   }
 
@@ -283,7 +283,9 @@ function buildTelegramRuntimeConfig(config, env) {
   ).trim();
   const enabled = hasSavedToken ? saved.enabled : true;
 
-  if (!enabled) {
+  // A bot without an explicit allowlist is effectively public. Keep it stopped
+  // until the owner configures at least one trusted Telegram chat ID.
+  if (!enabled || allowedChatIds.size === 0) {
     return null;
   }
 
