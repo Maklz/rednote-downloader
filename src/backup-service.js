@@ -83,7 +83,7 @@ export class MediaLibraryBackupService {
       const target = path.join(this.directory, fileName);
       const temporary = `${target}.${randomUUID()}.tmp`;
       try {
-        await writeFile(temporary, `${JSON.stringify(document, null, 2)}\\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+        await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
         if (process.platform !== 'win32') await chmod(temporary, 0o600);
         await rename(temporary, target);
       } catch (error) {
@@ -117,7 +117,7 @@ export class MediaLibraryBackupService {
 
   async readBackup(fileName) {
     if (typeof fileName !== 'string' || path.basename(fileName) !== fileName
-      || !/^media-library-[A-Za-z0-9T_-]+-[0-9a-f-]{36}\\.json$/.test(fileName)) {
+      || !/^media-library-[A-Za-z0-9T_-]+-[0-9a-f-]{36}\.json$/.test(fileName)) {
       throw invalidBackup('Invalid backup file name.');
     }
     const document = validateBackup(JSON.parse(await readFile(path.join(this.directory, fileName), 'utf8')));
