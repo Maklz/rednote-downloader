@@ -809,3 +809,28 @@ test('backup and maintenance APIs require admin authentication and support the f
   assert.equal(app.settings.backupDir, path.join(path.dirname(app.settings.appConfigPath), 'backups'));
 });
 
+
+test('Media Hub serves the operations panel and its browser controls', async (t) => {
+  const { origin } = await createTestApp(t);
+
+  const page = await fetch(`${origin}/`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /id="maintenance-title"/);
+  assert.match(html, /id="create-backup-button"/);
+  assert.match(html, /id="run-maintenance-button"/);
+  assert.match(html, /id="backup-list"/);
+
+  const script = await fetch(`${origin}/app.js`);
+  assert.equal(script.status, 200);
+  const javascript = await script.text();
+  assert.match(javascript, /async function loadOperationsPanel/);
+  assert.match(javascript, /async function verifyBackup/);
+  assert.match(javascript, /async function restoreBackup/);
+  assert.match(javascript, /async function runMediaMaintenance/);
+
+  const styles = await fetch(`${origin}/styles.css`);
+  assert.equal(styles.status, 200);
+  assert.match(await styles.text(), /\.maintenance-panel/);
+});
+
