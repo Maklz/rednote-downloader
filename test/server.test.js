@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { createRednoteApp } from '../src/server-app.js';
 
 const SILENT_LOG = {
@@ -242,6 +242,22 @@ test('batch resolve honors the configured concurrency limit and preserves input 
     ],
   );
   assert.equal(maxActiveResolves, 2);
+});
+
+test('media proxy rejects symlinks that resolve outside allowed media directories', async (t) => {
+  const { origin, rootDir } = await createTestApp(t);
+  const secretPath = path.join(rootDir, 'outside-secret.txt');
+  const linkPath = path.join(rootDir, 'downloads', 'outside-link.txt');
+  await writeFile(secretPath, 'must-not-be-readable');
+  await symlink(secretPath, linkPath);
+
+  const response = await fetch(
+    `${origin}/api/media?path=${encodeURIComponent(linkPath)}`,
+  );
+
+  assert.equal(response.status, 502);
+  const payload = await response.json();
+  assert.match(payload.error, /Unsupported local media path/);
 });
 
 test('media proxy falls back to alternate URLs and forwards range headers', async (t) => {
