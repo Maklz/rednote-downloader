@@ -1186,13 +1186,13 @@ export async function createRednoteApp(options = {}) {
   }
 
   async function start() {
-    await ensureDirectories();
-    await jobQueue.initialize();
-    await applyTelegramRuntime();
-
     if (server.listening) {
       return server;
     }
+
+    await ensureDirectories();
+    await jobQueue.initialize();
+    await applyTelegramRuntime();
 
     await new Promise((resolve, reject) => {
       const onError = (error) => {
