@@ -1350,3 +1350,17 @@ select:focus {
     min-height: 32px;
   }
 }
+
+
+.library-duplicate-badge {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid rgba(176, 119, 42, 0.3);
+  border-radius: 999px;
+  color: #8a5a18;
+  background: rgba(224, 173, 91, 0.13);
+  font-size: 10px;
+  font-weight: 650;
+}
