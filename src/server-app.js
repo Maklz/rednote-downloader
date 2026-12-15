@@ -22,6 +22,7 @@ import { PersistentMediaLibraryStore } from './media-library-store.js';
 import { MediaThumbnailService } from './media-thumbnails.js';
 import { MediaLibraryBackupService } from './backup-service.js';
 import { detectPlatform, normalizeSourceMetadata } from './platform-registry.js';
+import { MaintenanceService } from './maintenance-service.js';
 import {
   getAppConfigPath,
   getAppStatePath,
@@ -362,6 +363,9 @@ export function buildServerOptions(options = {}) {
     mediaLibraryStorePath: path.resolve(options.mediaLibraryStorePath || env.MEDIA_LIBRARY_STORE_PATH || path.join(path.dirname(appConfigPath), 'media-library.json')),
     mediaThumbnailDir: path.resolve(options.mediaThumbnailDir || env.MEDIA_THUMBNAIL_DIR || path.join(path.dirname(appConfigPath), 'media-thumbnails')),
     backupDir: path.resolve(options.backupDir || env.BACKUP_DIR || path.join(path.dirname(appConfigPath), 'backups')),
+    maintenanceIntervalMs: normalizePositiveInt(options.maintenanceIntervalMs ?? env.MAINTENANCE_INTERVAL_MS, 24 * 60 * 60 * 1000),
+    thumbnailCacheTtlMs: normalizePositiveInt(options.thumbnailCacheTtlMs ?? env.THUMBNAIL_CACHE_TTL_MS, 30 * 24 * 60 * 60 * 1000),
+    temporaryFileTtlMs: normalizePositiveInt(options.temporaryFileTtlMs ?? env.TEMPORARY_FILE_TTL_MS, 60 * 60 * 1000),
     ffmpegPath: options.ffmpegPath || env.FFMPEG_PATH || 'ffmpeg',
     jobQueueConcurrency: normalizePositiveInt(options.jobQueueConcurrency ?? env.JOB_QUEUE_CONCURRENCY, 2),
     jobHistoryLimit: normalizePositiveInt(options.jobHistoryLimit ?? env.JOB_HISTORY_LIMIT, 500),
@@ -450,7 +454,7 @@ export async function createRednoteApp(options = {}) {
   }
 
   function isAdminPath(pathname) {
-    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/') || pathname.startsWith('/api/library/') || pathname === '/api/backups' || pathname.startsWith('/api/backups/');
+    return ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/jobs/') || pathname.startsWith('/api/library/') || pathname === '/api/backups' || pathname.startsWith('/api/backups/') || pathname === '/api/maintenance/run';
   }
 
   function isAdminAuthorized(request) {
@@ -696,11 +700,22 @@ export async function createRednoteApp(options = {}) {
   const mediaLibraryStore = new PersistentMediaLibraryStore(settings.mediaLibraryStorePath);
   const backupService = options.backupService || new MediaLibraryBackupService({
     directory: settings.backupDir,
-    store: mediaLibraryStore,\n    appVersion: settings.appVersion,
+    store: mediaLibraryStore,
+    appVersion: settings.appVersion,
     maxBackups: settings.env.BACKUP_MAX_COUNT || 20,
-  });\n  const mediaThumbnailService = options.mediaThumbnailService || new MediaThumbnailService({
+  });
+  const mediaThumbnailService = options.mediaThumbnailService || new MediaThumbnailService({
     directory: settings.mediaThumbnailDir,
     ffmpegPath: settings.ffmpegPath,
+  });
+
+  const maintenanceService = options.maintenanceService || new MaintenanceService({
+    thumbnailDirectory: settings.mediaThumbnailDir,
+    intervalMs: settings.maintenanceIntervalMs,
+    cacheTtlMs: settings.thumbnailCacheTtlMs,
+    tempTtlMs: settings.temporaryFileTtlMs,
+    integrityCheck: checkMediaLibraryIntegrity,
+    onError(error) { settings.log.error('[maintenance] scheduled maintenance failed', error); },
   });
 
   const jobQueue = new PersistentJobQueue({
@@ -768,6 +783,36 @@ export async function createRednoteApp(options = {}) {
       { id: 'douyin', label: 'Douyin', path: settings.douyinDownloaderOutputDir },
     ].filter((root, index, roots) => root.path
       && roots.findIndex((entry) => path.resolve(entry.path) === path.resolve(root.path)) === index);
+  }
+
+  async function checkMediaLibraryIntegrity() {
+    const snapshot = mediaLibraryStore.snapshot();
+    const roots = new Map(getMediaLibraryRoots().map((root) => [root.id, root]));
+    const canonicalRoots = new Map();
+    for (const [id, root] of roots) {
+      try { canonicalRoots.set(id, await realpath(root.path)); } catch { /* unavailable roots are not treated as deleted files */ }
+    }
+    let checked = 0;
+    let stale = 0;
+    for (const indexed of snapshot.files) {
+      const root = canonicalRoots.get(indexed.root);
+      if (!root || !indexed.relativePath || path.isAbsolute(indexed.relativePath)) continue;
+      checked += 1;
+      try {
+        const candidate = path.resolve(root, indexed.relativePath);
+        if (!isPathInside(candidate, root)) { stale += 1; continue; }
+        const [canonicalTarget, fileInfo] = await Promise.all([realpath(candidate), lstat(candidate)]);
+        if (!isPathInside(canonicalTarget, root) || !fileInfo.isFile() || fileInfo.isSymbolicLink()
+          || fileInfo.size !== indexed.size || fileInfo.mtime.toISOString() !== indexed.modifiedAt) stale += 1;
+      } catch {
+        stale += 1;
+      }
+    }
+    if (stale > 0) {
+      await mediaLibraryStore.invalidateIndex();
+      settings.log.warn(`[maintenance] media library integrity check found ${stale} stale entries; index marked for refresh`);
+    }
+    return { checked, stale, indexInvalidated: stale > 0, unavailableRoots: [...roots.keys()].filter((id) => !canonicalRoots.has(id)) };
   }
 
   async function hashMediaFile(filePath) {
@@ -1634,6 +1679,12 @@ export async function createRednoteApp(options = {}) {
         return;
       }
 
+      if (request.method === 'POST' && url.pathname === '/api/maintenance/run') {
+        const report = await maintenanceService.runNow();
+        sendJson(request, response, 200, { ok: true, report });
+        return;
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/backups') {
         sendJson(request, response, 200, { ok: true, backups: await backupService.list() }, { 'Cache-Control': 'no-store' });
         return;
@@ -1828,6 +1879,7 @@ export async function createRednoteApp(options = {}) {
     });
 
     await jobQueue.start();
+    maintenanceService.start();
 
     if (options.logStartup !== false) {
       logStartup();
@@ -1837,6 +1889,7 @@ export async function createRednoteApp(options = {}) {
   }
 
   async function stop() {
+    await maintenanceService.stop();
     if (telegramBot) {
       await telegramBot.stop();
       telegramBot = null;
