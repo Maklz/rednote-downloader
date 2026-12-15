@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 
 const STORE_VERSION = 1;
 
@@ -56,6 +56,7 @@ export class PersistentMediaLibraryStore {
     const temporaryPath = `${this.filePath}.${process.pid}.tmp`;
     await writeFile(temporaryPath, JSON.stringify(this.data, null, 2), { mode: 0o600 });
     await rename(temporaryPath, this.filePath);
+    if (process.platform !== 'win32') await chmod(this.filePath, 0o600);
   }
 
   async mutate(operation) {
