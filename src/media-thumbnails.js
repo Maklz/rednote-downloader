@@ -26,14 +26,18 @@ export class MediaThumbnailService {
 
   async withLimit(operation) {
     if (this.active >= this.concurrency) {
+      // A queued caller inherits the slot released by the previous operation;
+      // keeping the slot counted avoids a wake-up race that could oversubscribe.
       await new Promise((resolve) => this.waiters.push(resolve));
+    } else {
+      this.active += 1;
     }
-    this.active += 1;
     try {
       return await operation();
     } finally {
-      this.active -= 1;
-      this.waiters.shift()?.();
+      const next = this.waiters.shift();
+      if (next) next();
+      else this.active -= 1;
     }
   }
 
