@@ -255,6 +255,7 @@ Telegram 轮询状态路径：
 - `JOB_QUEUE_CONCURRENCY`: 可选，持久化任务队列最大并行任务数，默认 `2`。
 - `JOB_HISTORY_LIMIT`: 可选，任务历史最大记录数，默认 `500`。
 - `JOB_STORE_PATH`: 可选，任务存储 JSON 文件路径，默认 `/data/config/jobs.json`。
+- `MEDIA_LIBRARY_STORE_PATH`: 可选，媒体索引和收藏元数据 JSON 文件路径，默认 `/data/config/media-library.json`。
 - `BATCH_RESOLVE_CONCURRENCY`: 可选，单个批量请求内部的解析并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_CONCURRENCY`: 可选，服务端下载同一帖子多媒体时的并发数，默认 `3`。
 - `MEDIA_DOWNLOAD_RETRY_COUNT`: 可选，同一候选直链重试次数，默认 `1`。
