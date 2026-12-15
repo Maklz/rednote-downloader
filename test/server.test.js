@@ -442,6 +442,7 @@ test('media library lists supported files and safely deletes only files inside i
   const nestedDir = path.join(downloadsDir, 'creator');
   await mkdir(nestedDir, { recursive: true });
   await writeFile(path.join(nestedDir, 'cover.jpg'), Buffer.from([0xff, 0xd8, 0xff]));
+  await writeFile(path.join(nestedDir, 'cover-copy.jpg'), Buffer.from([0xff, 0xd8, 0xff]));
   await writeFile(path.join(nestedDir, 'clip.mp4'), Buffer.from([0, 0, 0, 0]));
   await writeFile(path.join(nestedDir, 'notes.txt'), 'not media');
   const outsideFile = path.join(rootDir, 'outside.txt');
@@ -456,16 +457,22 @@ test('media library lists supported files and safely deletes only files inside i
   const headers = { 'X-Admin-Token': 'library-secret' };
   const listed = await requestJson(`${origin}/api/library?limit=100`, { headers });
   assert.equal(listed.response.status, 200);
-  assert.equal(listed.json.stats.total, 2);
+  assert.equal(listed.json.stats.total, 3);
   assert.ok(!listed.json.files.some((file) => file.name === 'linked.jpg'));
-  assert.equal(listed.json.stats.images, 1);
+  assert.equal(listed.json.stats.images, 2);
   assert.equal(listed.json.stats.videos, 1);
+  assert.equal(listed.json.stats.duplicateGroups, 1);
   assert.ok(listed.json.files.some((file) => file.name === 'cover.jpg'));
+  assert.ok(listed.json.files.some((file) => file.name === 'cover-copy.jpg'));
   assert.ok(listed.json.files.some((file) => file.name === 'clip.mp4'));
 
   const filtered = await requestJson(`${origin}/api/library?type=image&q=cover`, { headers });
   assert.equal(filtered.json.files.length, 1);
   assert.equal(filtered.json.files[0].name, 'cover.jpg');
+
+  const duplicates = await requestJson(`${origin}/api/library?duplicates=1`, { headers });
+  assert.equal(duplicates.json.files.length, 2);
+  assert.ok(duplicates.json.files.every((file) => file.duplicateCount === 2));
 
   const createdCollection = await requestJson(`${origin}/api/library/collections`, {
     method: 'POST',
