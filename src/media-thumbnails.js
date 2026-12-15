@@ -54,10 +54,10 @@ export class MediaThumbnailService {
       await this.execFileImpl(this.ffmpegPath, [
         '-hide_banner',
         '-loglevel', 'error',
-        '-ss', '00:00:00.5',
+        '-ss', '00:00:00',
         '-i', path.resolve(sourcePath),
         '-frames:v', '1',
-        '-vf', 'scale=640:640:force_original_aspect_ratio=decrease',
+        '-vf', 'scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2',
         '-q:v', '5',
         '-y',
         temporaryPath,
