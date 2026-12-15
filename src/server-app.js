@@ -3,7 +3,7 @@ import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
-import { access, mkdir, readFile, stat } from 'node:fs/promises';
+import { access, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import packageMeta from '../package.json' with { type: 'json' };
 import { mapWithConcurrency, normalizePositiveInt } from './async-utils.js';
@@ -559,20 +559,32 @@ export async function createRednoteApp(options = {}) {
   }
 
   async function resolveAllowedLocalMediaPath(inputPath) {
-    const targetPath = path.resolve(String(inputPath || ''));
-    const allowed = getAllowedLocalMediaRoots().some((root) => isPathInside(targetPath, root));
+    const requestedPath = path.resolve(String(inputPath || ''));
+    const canonicalTargetPath = await realpath(requestedPath);
+    const canonicalRoots = await Promise.all(
+      getAllowedLocalMediaRoots().map(async (root) => {
+        try {
+          return await realpath(root);
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const allowed = canonicalRoots.some((root) => root && isPathInside(canonicalTargetPath, root));
 
     if (!allowed) {
-      throw new Error(`Unsupported local media path: ${targetPath}`);
+      throw new Error(`Unsupported local media path: ${requestedPath}`);
     }
 
-    const fileStat = await stat(targetPath);
+    const fileStat = await stat(canonicalTargetPath);
     if (!fileStat.isFile()) {
-      throw new Error(`Local media path is not a file: ${targetPath}`);
+      throw new Error(`Local media path is not a file: ${requestedPath}`);
     }
 
     return {
-      targetPath,
+      // Stream the canonical path that was checked, not the user-supplied
+      // symlink path, so a later symlink swap cannot escape the allowed roots.
+      targetPath: canonicalTargetPath,
       fileStat,
     };
   }
