@@ -1638,6 +1638,11 @@ async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
     if (libraryDuplicatesOnly.checked) params.set('duplicates', '1');
     if (refresh) params.set('refresh', '1');
     const data = await fetchJson(`/api/library?${params.toString()}`);
+    const total = Number(data.pagination?.total ?? 0);
+    if (libraryOffset > 0 && libraryOffset >= total) {
+      libraryOffset = total > 0 ? Math.floor((total - 1) / LIBRARY_PAGE_SIZE) * LIBRARY_PAGE_SIZE : 0;
+      return loadMediaLibrary({ quiet, refresh: false });
+    }
     renderMediaLibrary(data);
     if (!quiet) setMessage(libraryStatusEl, '');
   } catch (error) {
@@ -1909,9 +1914,6 @@ deleteLibraryCollectionButton.addEventListener('click', deleteMediaLibraryCollec
 libraryCollectionName.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') createMediaLibraryCollection();
 });
-libraryCollectionFilter.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
-libraryFavoritesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
-libraryDuplicatesOnly.addEventListener('change', () => loadMediaLibrary().catch(() => {}));
 libraryGridEl.addEventListener('change', (event) => {
   const checkbox = event.target.closest('[data-library-select]');
   if (checkbox) {
@@ -1966,7 +1968,7 @@ libraryViewer.addEventListener('close', () => {
   libraryViewerContent.replaceChildren();
 });
 librarySearch.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') loadMediaLibrary().catch(() => {});
+  if (event.key === 'Enter') { libraryOffset = 0; loadMediaLibrary().catch(() => {}); }
 });
 libraryGridEl.addEventListener('click', handleLibraryAction);
 window.setInterval(() => {
