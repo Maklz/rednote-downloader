@@ -66,6 +66,16 @@
 
 任务状态：`queued`、`running`、`completed`、`failed`、`cancelled`。队列默认最多并行执行 2 个任务；任务记录保存在 `/data/config/jobs.json`，容器重启后未完成任务会重新排队。历史记录默认最多保留 500 条。
 
+## Personal Media Library
+
+网页新增 Library / 媒体库标签，用于浏览服务器已经保存的媒体文件。索引范围是配置的下载目录和外部 Douyin 输出目录，不会移动或复制原文件。
+
+以下管理接口需要 `X-Admin-Token`：
+- `GET /api/library`: 获取媒体文件列表；支持 `q`（文件名/路径搜索）、`type=image|video` 和 `limit`（最多返回 1,000 条；扫描上限 5,000 个文件）。
+- `POST /api/library/delete`: 根据媒体根目录 ID（`downloads` 或 `douyin`）和相对路径删除普通文件。服务端会校验真实路径必须位于所选媒体目录内，并拒绝目录穿越和符号链接。
+
+当前索引常见图片、视频格式，展示预览、文件大小和修改时间；如果任务记录中包含对应输出目录，还会关联原始任务。服务器本地视频预览支持 HTTP Range，便于拖动播放进度。
+
 ### `GET /api/media`
 
 代理下载远端媒体或允许目录内的本地媒体。
