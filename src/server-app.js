@@ -20,6 +20,7 @@ import { buildExternalDouyinConfig, isExternalDouyinConfigured } from './douyin-
 import { TelegramBotRunner, parseAllowedChatIds } from './telegram.js';
 import { PersistentJobQueue } from './job-queue.js';
 import { PersistentMediaLibraryStore } from './media-library-store.js';
+import { MediaThumbnailService } from './media-thumbnails.js';
 import {
   getAppConfigPath,
   getAppStatePath,
@@ -358,6 +359,8 @@ export function buildServerOptions(options = {}) {
     resolveRequestConcurrency: normalizePositiveInt(options.resolveRequestConcurrency ?? env.RESOLVE_REQUEST_CONCURRENCY, DEFAULT_RESOLVE_REQUEST_CONCURRENCY),
     jobStorePath: path.resolve(options.jobStorePath || env.JOB_STORE_PATH || path.join(path.dirname(appConfigPath), 'jobs.json')),
     mediaLibraryStorePath: path.resolve(options.mediaLibraryStorePath || env.MEDIA_LIBRARY_STORE_PATH || path.join(path.dirname(appConfigPath), 'media-library.json')),
+    mediaThumbnailDir: path.resolve(options.mediaThumbnailDir || env.MEDIA_THUMBNAIL_DIR || path.join(path.dirname(appConfigPath), 'media-thumbnails')),
+    ffmpegPath: options.ffmpegPath || env.FFMPEG_PATH || 'ffmpeg',
     jobQueueConcurrency: normalizePositiveInt(options.jobQueueConcurrency ?? env.JOB_QUEUE_CONCURRENCY, 2),
     jobHistoryLimit: normalizePositiveInt(options.jobHistoryLimit ?? env.JOB_HISTORY_LIMIT, 500),
     maxMediaFileBytes: normalizePositiveInt(options.maxMediaFileBytes ?? env.MAX_MEDIA_FILE_BYTES, 1024 * 1024 * 1024),
@@ -689,6 +692,10 @@ export async function createRednoteApp(options = {}) {
   }
 
   const mediaLibraryStore = new PersistentMediaLibraryStore(settings.mediaLibraryStorePath);
+  const mediaThumbnailService = options.mediaThumbnailService || new MediaThumbnailService({
+    directory: settings.mediaThumbnailDir,
+    ffmpegPath: settings.ffmpegPath,
+  });
 
   const jobQueue = new PersistentJobQueue({
     filePath: settings.jobStorePath,
@@ -951,10 +958,32 @@ export async function createRednoteApp(options = {}) {
       if (query && ![file.relativePath, file.author, file.sourceUrl, file.platform].some((value) => String(value || '').toLowerCase().includes(query))) return false;
       return true;
     });
-    const limit = Math.min(1000, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '500', 10) || 500));
+    const sort = ['modifiedAt', 'name', 'size'].includes(url.searchParams.get('sort'))
+      ? url.searchParams.get('sort')
+      : 'modifiedAt';
+    const order = url.searchParams.get('order') === 'asc' ? 'asc' : 'desc';
+    filtered.sort((left, right) => {
+      const a = sort === 'name' ? left.name.toLocaleLowerCase() : sort === 'size' ? left.size : left.modifiedAt;
+      const b = sort === 'name' ? right.name.toLocaleLowerCase() : sort === 'size' ? right.size : right.modifiedAt;
+      const comparison = typeof a === 'number' ? a - b : String(a).localeCompare(String(b));
+      return order === 'asc' ? comparison : -comparison;
+    });
+    const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get('limit') || '48', 10) || 48));
+    const offset = Math.max(0, Math.min(1000000, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0));
     return {
       ok: true,
-      files: filtered.slice(0, limit),
+      files: filtered.slice(offset, offset + limit).map((file) => ({
+        ...file,
+        thumbnailUrl: file.type === 'video'
+          ? `/api/library/thumbnail?${new URLSearchParams({ id: file.id })}`
+          : null,
+      })),
+      pagination: {
+        limit,
+        offset,
+        total: filtered.length,
+        hasMore: offset + limit < filtered.length,
+      },
       stats: {
         total: filtered.length,
         images: filtered.filter((file) => file.type === 'image').length,
@@ -969,6 +998,139 @@ export async function createRednoteApp(options = {}) {
       },
       collections: snapshot.collections,
     };
+  }
+
+  async function handleMediaLibraryThumbnail(request, response, url) {
+    const itemId = url.searchParams.get('id') || '';
+    if (!itemId || itemId.length > 2000) {
+      sendJson(request, response, 400, { ok: false, error: 'A valid media item ID is required.' });
+      return;
+    }
+    const indexed = mediaLibraryStore.snapshot().files.find((file) => file.id === itemId);
+    if (!indexed || indexed.type !== 'video') {
+      sendJson(request, response, 404, { ok: false, error: 'Video not found in the media library.' });
+      return;
+    }
+    const root = getMediaLibraryRoots().find((entry) => entry.id === indexed.root);
+    if (!root || !indexed.relativePath || path.isAbsolute(indexed.relativePath)) {
+      sendJson(request, response, 404, { ok: false, error: 'Media source is unavailable.' });
+      return;
+    }
+    const canonicalRoot = await realpath(root.path);
+    const candidate = path.resolve(canonicalRoot, indexed.relativePath);
+    if (!isPathInside(candidate, canonicalRoot)) {
+      sendJson(request, response, 400, { ok: false, error: 'Media path is outside the configured root.' });
+      return;
+    }
+    const [canonicalTarget, fileStat] = await Promise.all([realpath(candidate), lstat(candidate)]);
+    if (!isPathInside(canonicalTarget, canonicalRoot)
+      || !fileStat.isFile()
+      || fileStat.isSymbolicLink()
+      || fileStat.size !== indexed.size
+      || fileStat.mtime.toISOString() !== indexed.modifiedAt) {
+      sendJson(request, response, 404, { ok: false, error: 'Media source changed. Refresh the library.' });
+      return;
+    }
+    let thumbnailPath;
+    try {
+      thumbnailPath = await mediaThumbnailService.getVideoThumbnail({
+        sourcePath: canonicalTarget,
+        size: fileStat.size,
+        modifiedAt: fileStat.mtime.toISOString(),
+      });
+    } catch (error) {
+      settings.log.warn(`[media-library] thumbnail generation failed for ${itemId}: ${error.message}`);
+      sendJson(request, response, 503, { ok: false, error: 'Video thumbnail is unavailable. Check that FFmpeg is installed and the file is supported.' });
+      return;
+    }
+    const thumbnailStat = await stat(thumbnailPath);
+    response.writeHead(200, {
+      'Cache-Control': 'private, max-age=86400, immutable',
+      'Content-Length': String(thumbnailStat.size),
+      'Content-Type': 'image/jpeg',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    await pipeline(createReadStream(thumbnailPath), response);
+  }
+
+  async function handleMediaLibraryBulkAction(request, response) {
+    const body = await readJsonBody(request);
+    if (!body || typeof body !== 'object' || Array.isArray(body)
+      || !Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100
+      || body.ids.some((id) => typeof id !== 'string')) {
+      sendJson(request, response, 400, { ok: false, error: 'Provide between 1 and 100 media item IDs.' });
+      return;
+    }
+    const ids = [...new Set(body.ids)];
+    if (ids.length !== body.ids.length) {
+      sendJson(request, response, 400, { ok: false, error: 'Duplicate media item IDs are not allowed.' });
+      return;
+    }
+    const snapshot = mediaLibraryStore.snapshot();
+    const indexed = ids.map((id) => snapshot.files.find((file) => file.id === id));
+    if (indexed.some((file) => !file)) {
+      sendJson(request, response, 404, { ok: false, error: 'One or more media items are no longer indexed. Refresh the library.' });
+      return;
+    }
+
+    if (body.action === 'favorite') {
+      if (typeof body.favorite !== 'boolean') {
+        sendJson(request, response, 400, { ok: false, error: 'favorite must be a boolean.' });
+        return;
+      }
+      for (const id of ids) await mediaLibraryStore.setItem(id, { favorite: body.favorite });
+      sendJson(request, response, 200, { ok: true, updated: ids.length });
+      return;
+    }
+
+    if (body.action === 'collection') {
+      if (typeof body.collectionId !== 'string'
+        || !mediaLibraryStore.listCollections().some((collection) => collection.id === body.collectionId)) {
+        sendJson(request, response, 400, { ok: false, error: 'A valid collection ID is required.' });
+        return;
+      }
+      for (const id of ids) {
+        const current = mediaLibraryStore.getItem(id);
+        await mediaLibraryStore.setItem(id, {
+          collectionIds: [...new Set([...(current.collectionIds || []), body.collectionId])],
+        });
+      }
+      sendJson(request, response, 200, { ok: true, updated: ids.length });
+      return;
+    }
+
+    if (body.action === 'delete') {
+      const targets = [];
+      for (const file of indexed) {
+        const root = getMediaLibraryRoots().find((entry) => entry.id === file.root);
+        if (!root || !file.relativePath || path.isAbsolute(file.relativePath)) {
+          sendJson(request, response, 400, { ok: false, error: 'A selected media path is invalid.' });
+          return;
+        }
+        const canonicalRoot = await realpath(root.path);
+        const candidate = path.resolve(canonicalRoot, file.relativePath);
+        if (!isPathInside(candidate, canonicalRoot) || candidate === canonicalRoot) {
+          sendJson(request, response, 400, { ok: false, error: 'A selected media path is outside its configured root.' });
+          return;
+        }
+        const [canonicalTarget, fileStat] = await Promise.all([realpath(candidate), lstat(candidate)]);
+        if (!isPathInside(canonicalTarget, canonicalRoot)
+          || !fileStat.isFile()
+          || fileStat.isSymbolicLink()
+          || fileStat.size !== file.size
+          || fileStat.mtime.toISOString() !== file.modifiedAt) {
+          sendJson(request, response, 409, { ok: false, error: 'A selected media file changed. Refresh the library before deleting.' });
+          return;
+        }
+        targets.push(candidate);
+      }
+      for (const target of targets) await unlink(target);
+      await mediaLibraryStore.invalidateIndex();
+      sendJson(request, response, 200, { ok: true, deleted: targets.length });
+      return;
+    }
+
+    sendJson(request, response, 400, { ok: false, error: 'Unsupported bulk action.' });
   }
 
   async function handleMediaLibraryItemUpdate(request, response, itemId) {
@@ -1467,6 +1629,16 @@ export async function createRednoteApp(options = {}) {
 
       if (request.method === 'POST' && url.pathname === '/api/config') {
         await handleConfigWrite(request, response);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/library/thumbnail') {
+        await handleMediaLibraryThumbnail(request, response, url);
+        return;
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/library/bulk') {
+        await handleMediaLibraryBulkAction(request, response);
         return;
       }
 
