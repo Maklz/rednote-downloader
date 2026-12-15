@@ -467,6 +467,30 @@ test('media library lists supported files and safely deletes only files inside i
   assert.equal(filtered.json.files.length, 1);
   assert.equal(filtered.json.files[0].name, 'cover.jpg');
 
+  const createdCollection = await requestJson(`${origin}/api/library/collections`, {
+    method: 'POST',
+    headers,
+    body: { name: 'Research clips' },
+  });
+  assert.equal(createdCollection.response.status, 201);
+  const itemId = encodeURIComponent(filtered.json.files[0].id);
+  const updatedMetadata = await requestJson(`${origin}/api/library/items/${itemId}`, {
+    method: 'PATCH',
+    headers,
+    body: { favorite: true, collectionIds: [createdCollection.json.collection.id] },
+  });
+  assert.equal(updatedMetadata.response.status, 200);
+  assert.equal(updatedMetadata.json.metadata.favorite, true);
+
+  const favorites = await requestJson(`${origin}/api/library?favorites=1`, { headers });
+  assert.ok(favorites.json.files.some((file) => file.name === 'cover.jpg' && file.favorite));
+  const collectionItems = await requestJson(
+    `${origin}/api/library?collection=${createdCollection.json.collection.id}`,
+    { headers },
+  );
+  assert.equal(collectionItems.json.files.length, 1);
+  assert.deepEqual(collectionItems.json.files[0].collectionIds, [createdCollection.json.collection.id]);
+
   const preview = await fetch(`${origin}${filtered.json.files[0].url}`, {
     headers: { Range: 'bytes=1-2' },
   });
