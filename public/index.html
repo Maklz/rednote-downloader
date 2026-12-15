@@ -268,8 +268,41 @@
               <input id="library-before" type="date">
             </label>
           </div>
+          <div class="library-management-toolbar">
+            <label class="field library-sort-field">
+              <span data-i18n="library.sort">Сортировка</span>
+              <select id="library-sort">
+                <option value="modifiedAt:desc" data-i18n="library.sortNewest">Сначала новые</option>
+                <option value="modifiedAt:asc" data-i18n="library.sortOldest">Сначала старые</option>
+                <option value="name:asc" data-i18n="library.sortName">Имя А–Я</option>
+                <option value="name:desc" data-i18n="library.sortNameDesc">Имя Я–А</option>
+                <option value="size:desc" data-i18n="library.sortLargest">Сначала крупные</option>
+                <option value="size:asc" data-i18n="library.sortSmallest">Сначала маленькие</option>
+              </select>
+            </label>
+            <button id="library-select-page" type="button" class="button button-small" data-i18n="library.selectPage">Выбрать страницу</button>
+            <span id="library-selection-count" class="library-selection-count" aria-live="polite"></span>
+            <button id="library-bulk-favorite" type="button" class="button button-small" data-i18n="library.bulkFavorite" disabled>В избранное</button>
+            <select id="library-bulk-collection" class="library-bulk-collection" aria-label="Collection">
+              <option value="" data-i18n="library.bulkCollectionPlaceholder">Коллекция для выбранных</option>
+            </select>
+            <button id="library-bulk-add-collection" type="button" class="button button-small" data-i18n="library.bulkAddCollection" disabled>Добавить в коллекцию</button>
+            <button id="library-bulk-delete" type="button" class="button button-small library-delete-button" data-i18n="library.bulkDelete" disabled>Удалить выбранные</button>
+          </div>
           <p id="library-status" class="status" aria-live="polite"></p>
           <div id="library-grid" class="library-grid" aria-live="polite"></div>
+          <div class="library-pagination">
+            <button id="library-page-previous" type="button" class="button button-small" data-i18n="library.previous" disabled>Назад</button>
+            <span id="library-page-label" aria-live="polite"></span>
+            <button id="library-page-next" type="button" class="button button-small" data-i18n="library.next" disabled>Далее</button>
+          </div>
+          <dialog id="library-viewer" class="library-viewer">
+            <div class="library-viewer-header">
+              <strong id="library-viewer-title"></strong>
+              <button id="library-viewer-close" type="button" class="button button-small" data-i18n="library.closeViewer">Закрыть</button>
+            </div>
+            <div id="library-viewer-content" class="library-viewer-content"></div>
+          </dialog>
         </section>
       </section>
 
