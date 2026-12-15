@@ -60,6 +60,9 @@
 - `GET /api/jobs`: 获取任务历史和队列统计；支持 `status=queued|running|completed|failed|cancelled` 与 `limit` 参数。
 - `GET /api/jobs/{id}`: 查询单个任务。
 - `DELETE /api/jobs/{id}`: 取消尚未开始的任务；运行中或已结束的任务不会被强制中断。
+- `POST /api/jobs/{id}/retry`: 根据失败或已取消任务的原始参数创建一个新任务。
+
+网页新增 Queue / 任务队列标签，提供自动状态刷新、历史筛选、统计、取消和重试操作。
 
 任务状态：`queued`、`running`、`completed`、`failed`、`cancelled`。队列默认最多并行执行 2 个任务；任务记录保存在 `/data/config/jobs.json`，容器重启后未完成任务会重新排队。历史记录默认最多保留 500 条。
 
