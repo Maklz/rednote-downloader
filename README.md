@@ -124,9 +124,10 @@ docker run -d \
   rednote-downloader
 ```
 
-Docker Hub 镜像：
+GitHub Container Registry（GHCR）：合并到 `main` 或推送版本标签后，GitHub Actions 会构建并发布 `ghcr.io/maklz/rednote-downloader`。首次发布后，如需免登录拉取，请在 GitHub Packages 中将该 package 的可见性设为 **Public**。然后执行：
 
 ```bash
+docker compose -f compose.hub.yaml pull
 docker compose -f compose.hub.yaml up -d
 ```
 
