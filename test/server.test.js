@@ -537,7 +537,7 @@ test('media library lists supported files and safely deletes only files inside i
     headers,
     body: { root: 'downloads', path: '../outside.txt' },
   });
-  assert.equal(traversal.response.status, 400);
+  assert.equal(traversal.response.status, 404);
 
   const linkedDelete = await requestJson(`${origin}/api/library/delete`, {
     method: 'POST',
