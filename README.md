@@ -138,20 +138,67 @@ Backups are stored under `/data/config/backups` by default, with POSIX directory
 
 返回服务、Telegram 和抖音下载器的诊断信息。
 
-## 本地运行
+## 本地运行（Windows 11 / PowerShell）
 
-管理接口（包括 `/api/jobs`）需要设置 `REDNOTE_ADMIN_TOKEN`。Windows PowerShell 示例：
+原生 Windows 运行需要 Node.js 20 或 22。安装 Node.js LTS 后，在 PowerShell 中进入项目目录：
 
 ```powershell
-$env:REDNOTE_ADMIN_TOKEN = "替换为长随机字符串"
+node --version
+npm --version
+```
+
+管理 API（包括 Queue、Library、备份和维护操作）必须设置独立的 `REDNOTE_ADMIN_TOKEN`。建议将下载文件、配置和索引放在项目目录之外，避免误提交：
+
+```powershell
+$env:REDNOTE_ADMIN_TOKEN = "替替换为长随机字符串"
+$env:DOWNLOAD_DIR = "$env:USERPROFILE\RedNoteMedia\downloads"
+$env:APP_CONFIG_PATH = "$env:USERPROFILE\RedNoteMedia\config\app-config.json"
+$env:APP_STATE_PATH = "$env:USERPROFILE\RedNoteMedia\config\app-state.json"
+$env:JOB_STORE_PATH = "$env:USERPROFILE\RedNoteMedia\config\jobs.json"
+$env:MEDIA_LIBRARY_STORE_PATH = "$env:USERPROFILE\RedNoteMedia\config\media-library.json"
+$env:MEDIA_THUMBNAIL_DIR = "$env:USERPROFILE\RedNoteMedia\config\thumbnails"
+$env:BACKUP_DIR = "$env:USERPROFILE\RedNoteMedia\config\backups"
+New-Item -ItemType Directory -Force -Path $env:DOWNLOAD_DIR, (Split-Path $env:APP_CONFIG_PATH), $env:MEDIA_THUMBNAIL_DIR, $env:BACKUP_DIR | Out-Null
+npm test
 npm start
 ```
 
-先运行测试：
+Откройте `http://127.0.0.1:3000/`. Для повторного запуска в новом окне PowerShell переменные окружения нужно задать снова. Чтобы не хранить секрет в файле проекта, задавайте токен в пользовательском окружении Windows или используйте локальный менеджер секретов.
 
-```bash
-npm test
+### Ограничения нативного Windows-режима
+
+- Основные Node.js-функции, очередь, медиатека, API, резервные копии и обслуживание запускаются непосредственно на Windows.
+- Встроенный Douyin downloader запускается Docker entrypoint-скриптами и Python-окружением контейнера. В нативном Windows-режиме он автоматически не стартует. Для Douyin укажите `DOUYIN_DOWNLOADER_BASE_URL` и `DOUYIN_DOWNLOADER_OUTPUT_DIR` для отдельно запущенного совместимого REST-сервиса либо используйте Docker Desktop.
+- Для видео-миниатюр установите FFmpeg для Windows и добавьте `ffmpeg.exe` в PATH либо задайте `FFMPEG_PATH` полным путём к исполняемому файлу.
+- POSIX-права файлов в Windows заменяются ACL Windows; ограничьте доступ к каталогу данных средствами учётной записи Windows.
+
+### Полный набор функций через Docker Desktop
+
+Если нужен встроенный Douyin downloader и одинаковое окружение с серверной сборкой, установите Docker Desktop с WSL 2 backend. В PowerShell из каталога проекта выполните:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+docker compose -f compose.yaml up -d --build
+docker compose -f compose.yaml logs -f rednote-downloader
 ```
+
+В `.env` задайте уникальный `REDNOTE_ADMIN_TOKEN` и при необходимости cookies. Данные по умолчанию сохраняются в каталоге `data` рядом с compose-файлом. Не публикуйте этот каталог и не добавляйте реальные секреты в Git.
+
+Перед запуском проверьте состояние:
+
+```powershell
+docker compose -f compose.yaml ps
+Invoke-WebRequest http://127.0.0.1:3000/healthz
+```
+
+Остановка без удаления данных:
+
+```powershell
+docker compose -f compose.yaml down
+```
+
+Не используйте `docker compose down -v` для обычной остановки: удаление томов может привести к потере данных.
 
 启用 Telegram bot 时，还需设置 `TELEGRAM_ALLOWED_CHAT_IDS`，填写允许控制机器人的 Telegram Chat ID。
 
