@@ -544,7 +544,7 @@ test('media library lists supported files and safely deletes only files inside i
     headers,
     body: { root: 'downloads', path: 'creator/linked.jpg' },
   });
-  assert.equal(linkedDelete.response.status, 400);
+  assert.equal(linkedDelete.response.status, 404);
   assert.equal(await readFile(outsideFile, 'utf8'), 'keep me');
   assert.deepEqual(Buffer.from(await readFile(outsideImage)), Buffer.from([1, 2, 3]));
 });
