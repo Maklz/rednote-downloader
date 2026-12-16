@@ -824,6 +824,19 @@ export async function createRednoteApp(options = {}) {
   async function scanMediaLibrary() {
     const roots = getMediaLibraryRoots();
     const jobs = jobQueue.list({ limit: settings.jobHistoryLimit });
+    // Resolve persisted job output roots once. On Windows, fs.realpath may
+    // canonicalize drive/path casing differently from the configured path;
+    // comparing the canonical scanned path to the raw configured path can
+    // otherwise lose source attribution for every file in that job.
+    const jobOutputRoots = (await Promise.all(jobs.map(async (job) => {
+      const outputDir = job.result?.download?.outputDir;
+      if (!outputDir) return null;
+      try {
+        return { job, path: await realpath(outputDir) };
+      } catch {
+        return null;
+      }
+    }))).filter(Boolean);
     const previousFiles = new Map(mediaLibraryStore.snapshot().files.map((file) => [file.id, file]));
     const files = [];
     const seenPaths = new Set();
@@ -851,7 +864,9 @@ export async function createRednoteApp(options = {}) {
 
         for (const entry of entries) {
           if (!entry.name || entry.name.startsWith('.')) continue;
-          const relativePath = path.join(current.relative, entry.name);
+          // Persist paths with POSIX separators so IDs and API paths are
+          // stable across Windows, Linux, and Docker deployments.
+          const relativePath = path.join(current.relative, entry.name).split(path.sep).join('/');
           const absolutePath = path.join(current.directory, entry.name);
           if (entry.isDirectory()) {
             if (current.depth < 6) pending.push({
@@ -881,10 +896,9 @@ export async function createRednoteApp(options = {}) {
                 ? previous.sha256 || null
                 : await hashMediaFile(absolutePath);
             }
-            const matchingJob = jobs.find((job) => {
-              const outputDir = job.result?.download?.outputDir;
-              return outputDir && isPathInside(absolutePath, path.resolve(outputDir));
-            });
+            const matchingJob = jobOutputRoots.find((entry) => (
+              isPathInside(absolutePath, entry.path)
+            ))?.job;
             const sourceUrl = matchingJob?.payload?.input || null;
             const sourceMetadata = normalizeSourceMetadata({
               input: sourceUrl || '',
@@ -1229,16 +1243,18 @@ export async function createRednoteApp(options = {}) {
   async function deleteMediaLibraryFile(request, response) {
     const body = await readJsonBody(request);
     const rootId = typeof body?.root === 'string' ? body.root : '';
-    const relativePath = typeof body?.path === 'string' ? body.path : '';
+    const requestedPath = typeof body?.path === 'string' ? body.path : '';
+    const relativePath = requestedPath.replace(/[\\/]+/g, path.sep);
+    const portableRelativePath = relativePath.split(path.sep).join('/');
     const root = getMediaLibraryRoots().find((entry) => entry.id === rootId);
-    if (!root || !relativePath || relativePath.length > 4096 || path.isAbsolute(relativePath)) {
+    if (!root || !requestedPath || requestedPath.length > 4096 || path.isAbsolute(relativePath)) {
       sendJson(request, response, 400, { ok: false, error: 'A valid library root and relative file path are required.' });
       return;
     }
 
     await mediaLibraryStore.load();
     const indexed = mediaLibraryStore.snapshot().files.find((file) => (
-      file.root === rootId && file.relativePath === relativePath
+      file.root === rootId && file.relativePath === portableRelativePath
     ));
     if (!indexed) {
       sendJson(request, response, 404, { ok: false, error: 'Only files currently indexed in the media library can be deleted.' });
@@ -1265,7 +1281,7 @@ export async function createRednoteApp(options = {}) {
     // Delete the canonical path that was validated, not the user-supplied path.
     await unlink(canonicalTarget);
     await mediaLibraryStore.invalidateIndex();
-    sendJson(request, response, 200, { ok: true, deleted: relativePath });
+    sendJson(request, response, 200, { ok: true, deleted: portableRelativePath });
   }
 
   async function handleJobsList(request, response, url) {
