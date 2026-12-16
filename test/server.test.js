@@ -526,7 +526,7 @@ test('media library lists supported files and safely deletes only files inside i
     headers,
     body: { root: 'downloads', path: 'creator/cover.jpg' },
   });
-  assert.equal(deleted.response.status, 200);
+  assert.equal(deleted.response.status, 200, JSON.stringify(deleted.json));
   await assert.rejects(readFile(path.join(nestedDir, 'cover.jpg')));
   const refreshedAfterDelete = await requestJson(`${origin}/api/library`, { headers });
   assert.equal(refreshedAfterDelete.json.stats.total, 2);
@@ -675,7 +675,7 @@ test('media library associates files with source platform and author metadata', 
     { headers },
   );
   assert.equal(listed.response.status, 200);
-  assert.equal(listed.json.files.length, 1);
+  assert.equal(listed.json.files.length, 1, JSON.stringify(listed.json));
   assert.equal(listed.json.files[0].platform, 'x');
   assert.equal(listed.json.files[0].author, 'Alice Example');
   assert.equal(listed.json.files[0].sourceUrl, 'https://x.com/alice/status/12345');
