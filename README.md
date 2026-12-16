@@ -138,39 +138,31 @@ Backups are stored under `/data/config/backups` by default, with POSIX directory
 
 返回服务、Telegram 和抖音下载器的诊断信息。
 
-## 本地运行（Windows 11 / PowerShell）
+## Запуск на Windows 11 (PowerShell)
 
-原生 Windows 运行需要 Node.js 20 或 22。安装 Node.js LTS 后，在 PowerShell 中进入项目目录：
-
-```powershell
-node --version
-npm --version
-```
-
-管理 API（包括 Queue、Library、备份和维护操作）必须设置独立的 `REDNOTE_ADMIN_TOKEN`。建议将下载文件、配置和索引放在项目目录之外，避免误提交：
+Для нативного запуска рекомендуется Node.js 22 LTS. Поддерживаются Node.js 20, 22 и 24. Откройте PowerShell в каталоге проекта и выполните:
 
 ```powershell
-$env:REDNOTE_ADMIN_TOKEN = "替换为长随机字符串"
-$env:DOWNLOAD_DIR = "$env:USERPROFILE\RedNoteMedia\downloads"
-$env:APP_CONFIG_PATH = "$env:USERPROFILE\RedNoteMedia\config\app-config.json"
-$env:APP_STATE_PATH = "$env:USERPROFILE\RedNoteMedia\config\app-state.json"
-$env:JOB_STORE_PATH = "$env:USERPROFILE\RedNoteMedia\config\jobs.json"
-$env:MEDIA_LIBRARY_STORE_PATH = "$env:USERPROFILE\RedNoteMedia\config\media-library.json"
-$env:MEDIA_THUMBNAIL_DIR = "$env:USERPROFILE\RedNoteMedia\config\thumbnails"
-$env:BACKUP_DIR = "$env:USERPROFILE\RedNoteMedia\config\backups"
-New-Item -ItemType Directory -Force -Path $env:DOWNLOAD_DIR, (Split-Path $env:APP_CONFIG_PATH), $env:MEDIA_THUMBNAIL_DIR, $env:BACKUP_DIR | Out-Null
-npm test
-npm start
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\start-windows.ps1
 ```
 
-Откройте `http://127.0.0.1:3000/`. Для повторного запуска в новом окне PowerShell переменные окружения нужно задать снова. Чтобы не хранить секрет в файле проекта, задавайте токен в пользовательском окружении Windows или используйте локальный менеджер секретов.
+Скрипт:
+- проверит Node.js и npm;
+- создаст каталоги данных в `%USERPROFILE%\RedNoteMedia`, отдельно от репозитория;
+- настроит очередь, медиатеку, конфигурацию и резервные копии;
+- создаст случайный административный токен для текущего запуска и покажет его в окне PowerShell (токен не записывается на диск);
+- выполнит синтаксическую проверку и тесты;
+- запустит приложение на `http://127.0.0.1:3000/`.
+
+Оставьте окно PowerShell открытым. Для остановки нажмите `Ctrl+C`. При следующем запуске снова выполните скрипт; новый токен будет создан автоматически. Если тесты уже проверены и нужно ускорить последующие запуски, используйте `.\start-windows.ps1 -SkipTests`.
 
 ### Ограничения нативного Windows-режима
 
-- Основные Node.js-функции, очередь, медиатека, API, резервные копии и обслуживание запускаются непосредственно на Windows.
-- Встроенный Douyin downloader запускается Docker entrypoint-скриптами и Python-окружением контейнера. В нативном Windows-режиме он автоматически не стартует. Для Douyin укажите `DOUYIN_DOWNLOADER_BASE_URL` и `DOUYIN_DOWNLOADER_OUTPUT_DIR` для отдельно запущенного совместимого REST-сервиса либо используйте Docker Desktop.
-- Для видео-миниатюр установите FFmpeg для Windows и добавьте `ffmpeg.exe` в PATH либо задайте `FFMPEG_PATH` полным путём к исполняемому файлу.
-- POSIX-права файлов в Windows заменяются ACL Windows; ограничьте доступ к каталогу данных средствами учётной записи Windows.
+- Веб-приложение, очередь, медиатека, API, резервные копии и обслуживание запускаются непосредственно на Windows.
+- Встроенный Douyin downloader работает через Linux Docker entrypoint и Python-окружение; PowerShell-скрипт отключает его в нативном режиме. Для Douyin используйте Docker Desktop либо отдельно запущенный совместимый REST-сервис и задайте `DOUYIN_DOWNLOADER_BASE_URL` и `DOUYIN_DOWNLOADER_OUTPUT_DIR`.
+- Для видео-миниатюр установите FFmpeg для Windows и добавьте `ffmpeg.exe` в PATH. Без FFmpeg остальные функции приложения продолжают работать.
+- В Windows используются ACL учётной записи вместо POSIX-прав файлов Linux. Не размещайте каталог данных в общей папке с недоверенными пользователями.
 
 ### Полный набор функций через Docker Desktop
 
