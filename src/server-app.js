@@ -142,9 +142,34 @@ export function isTransportInterruption(error) {
     || (error instanceof Error && error.name === 'AbortError');
 }
 
+function normalizePathForComparison(value) {
+  if (process.platform !== 'win32') {
+    return path.resolve(value);
+  }
+
+  // fs.realpath can return extended-length paths (\\?\\C:\\...) on Windows,
+  // while configured paths and paths reconstructed with path.resolve may not
+  // carry that prefix. Normalize both forms before containment checks.
+  let normalized = path.win32.resolve(String(value));
+  if (/^\\\\\\?\\UNC\\/i.test(normalized)) {
+    normalized = `\\\\${normalized.slice(8)}`;
+  } else {
+    normalized = normalized.replace(/^\\\\\\?\\/, '');
+  }
+  return normalized.toLowerCase();
+}
+
 function isPathInside(candidate, root) {
   if (!candidate || !root) {
     return false;
+  }
+
+  if (process.platform === 'win32') {
+    const normalizedRoot = normalizePathForComparison(root);
+    const normalizedCandidate = normalizePathForComparison(candidate);
+    const relative = path.win32.relative(normalizedRoot, normalizedCandidate);
+    return relative === '' || (relative && relative !== '..'
+      && !relative.startsWith(`..\\`) && !path.win32.isAbsolute(relative));
   }
 
   const relative = path.relative(root, candidate);
