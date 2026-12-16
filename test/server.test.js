@@ -513,6 +513,14 @@ test('media library lists supported files and safely deletes only files inside i
   assert.equal(preview.headers.get('content-range'), 'bytes 1-2/3');
   assert.deepEqual(Buffer.from(await preview.arrayBuffer()), Buffer.from([0xd8, 0xff]));
 
+  const unindexedDelete = await requestJson(`${origin}/api/library/delete`, {
+    method: 'POST',
+    headers,
+    body: { root: 'downloads', path: 'creator/notes.txt' },
+  });
+  assert.equal(unindexedDelete.response.status, 404);
+  assert.equal(await readFile(path.join(nestedDir, 'notes.txt'), 'utf8'), 'not media');
+
   const deleted = await requestJson(`${origin}/api/library/delete`, {
     method: 'POST',
     headers,
