@@ -78,13 +78,13 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host 'Checking JavaScript syntax...' -ForegroundColor Cyan
-npm run check:syntax
+npm.cmd run check:syntax
 if ($LASTEXITCODE -ne 0) {
   throw 'JavaScript syntax check failed. The server was not started.'
 }
 
 Write-Host 'Starting the server at http://127.0.0.1:3000/' -ForegroundColor Green
-npm start
+npm.cmd start
 if ($LASTEXITCODE -ne 0) {
   throw "RedNote Downloader exited with code $LASTEXITCODE."
 }
