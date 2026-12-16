@@ -55,6 +55,28 @@ export function isExternalDouyinConfigured(config = buildExternalDouyinConfig())
   return Boolean(normalizeBaseUrl(config.baseUrl));
 }
 
+const manifestLocks = new Map();
+
+async function withManifestLock(key, operation) {
+  const previous = manifestLocks.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+  manifestLocks.set(key, current);
+
+  await previous.catch(() => {});
+
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (manifestLocks.get(key) === current) {
+      manifestLocks.delete(key);
+    }
+  }
+}
+
 export async function downloadDouyinViaExternalService({
   input,
   note,
@@ -69,35 +91,42 @@ export async function downloadDouyinViaExternalService({
     );
   }
 
-  const startedAt = Date.now();
-  const job = await submitExternalDouyinJob({
-    baseUrl,
-    input,
-    cookie,
-    fetchImpl,
-    timeoutMs: remainingTimeout(startedAt, config.timeoutMs),
-  });
-  const finalJob = await pollExternalDouyinJob({
-    baseUrl,
-    jobId: job.job_id,
-    fetchImpl,
-    startedAt,
-    timeoutMs: config.timeoutMs,
-    pollIntervalMs: config.pollIntervalMs,
-  });
+  // The upstream REST service writes every completed download to one shared
+  // JSONL manifest and does not expose per-job output paths. Serialize this
+  // app's jobs for the same service/output directory so each caller reads the
+  // manifest record produced by its own job, not another concurrent request.
+  const lockKey = `${baseUrl}\u0000${normalizePath(config.outputDir)}`;
+  return withManifestLock(lockKey, async () => {
+    const startedAt = Date.now();
+    const job = await submitExternalDouyinJob({
+      baseUrl,
+      input,
+      cookie,
+      fetchImpl,
+      timeoutMs: remainingTimeout(startedAt, config.timeoutMs),
+    });
+    const finalJob = await pollExternalDouyinJob({
+      baseUrl,
+      jobId: job.job_id,
+      fetchImpl,
+      startedAt,
+      timeoutMs: config.timeoutMs,
+      pollIntervalMs: config.pollIntervalMs,
+    });
 
-  if (String(finalJob.status || '').toLowerCase() !== 'success') {
-    const reason = buildExternalFailureReason(finalJob);
-    throw new Error(`External Douyin downloader job failed: ${reason}`);
-  }
+    if (String(finalJob.status || '').toLowerCase() !== 'success') {
+      const reason = buildExternalFailureReason(finalJob);
+      throw new Error(`External Douyin downloader job failed: ${reason}`);
+    }
 
-  const manifestMedia = await readLatestDouyinManifestMedia(config.outputDir).catch(() => null);
+    const manifestMedia = await readLatestDouyinManifestMedia(config.outputDir).catch(() => null);
 
-  return buildExternalDownloadResult({
-    note,
-    job: finalJob,
-    outputDir: config.outputDir,
-    manifestMedia,
+    return buildExternalDownloadResult({
+      note,
+      job: finalJob,
+      outputDir: config.outputDir,
+      manifestMedia,
+    });
   });
 }
 

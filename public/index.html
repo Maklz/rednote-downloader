@@ -24,6 +24,8 @@
         </div>
         <nav class="tabs topbar-tabs" aria-label="主功能标签" data-i18n-aria-label="tabs.aria">
           <button class="tab-button active" type="button" data-tab="resolve" data-i18n="tabs.resolve">解析下载</button>
+          <button class="tab-button" type="button" data-tab="jobs" data-i18n="tabs.jobs">任务队列</button>
+          <button class="tab-button" type="button" data-tab="library" data-i18n="tabs.library">媒体库</button>
           <button class="tab-button" type="button" data-tab="telegram">Telegram</button>
           <button class="tab-button" type="button" data-tab="diagnostics" data-i18n="tabs.diagnostics">诊断</button>
         </nav>
@@ -153,6 +155,175 @@
           <p id="result-summary" class="note-desc hidden"></p>
           <div id="result-errors" class="notice hidden"></div>
           <div id="result-list" class="result-list"></div>
+        </section>
+      </section>
+
+      <section id="tab-jobs" class="tab-panel">
+        <section class="card section-card">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Media Core</p>
+              <h2 data-i18n="jobs.title">任务队列</h2>
+              <p class="section-note" data-i18n="jobs.note">创建、监控和重试媒体处理任务。状态会自动刷新。</p>
+            </div>
+            <button id="refresh-jobs-button" type="button" class="button" data-i18n="jobs.refresh">刷新</button>
+          </div>
+
+          <form id="job-create-form" class="stack">
+            <label class="field">
+              <span data-i18n="jobs.input">媒体链接</span>
+              <textarea id="job-input" rows="3" required maxlength="10000" placeholder="https://..."></textarea>
+            </label>
+            <label class="checkbox-row checkbox-block">
+              <input id="job-download" type="checkbox" checked>
+              <span data-i18n="jobs.download">下载媒体到服务器</span>
+            </label>
+            <div class="button-row">
+              <button id="job-submit-button" type="submit" class="button button-primary" data-i18n="jobs.enqueue">加入队列</button>
+            </div>
+            <p id="jobs-status" class="status" aria-live="polite"></p>
+          </form>
+
+          <div id="jobs-stats" class="diagnostics-grid"></div>
+          <div class="section-head compact">
+            <h3 data-i18n="jobs.history">任务历史</h3>
+            <label class="field jobs-filter">
+              <span data-i18n="jobs.filter">状态筛选</span>
+              <select id="jobs-status-filter">
+                <option value="" data-i18n="jobs.filterAll">全部</option>
+                <option value="queued">Queued</option>
+                <option value="running">Running</option>
+                <option value="completed">Completed</option>
+                <option value="failed">Failed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </label>
+          </div>
+          <div id="jobs-list" class="job-list" aria-live="polite"></div>
+        </section>
+      </section>
+
+      <section id="tab-library" class="tab-panel">
+        <section class="card section-card">
+          <div class="section-head">
+            <div>
+              <p class="section-kicker">Personal Media Hub</p>
+              <h2 data-i18n="library.title">媒体库</h2>
+              <p class="section-note" data-i18n="library.note">浏览服务器已下载的图片和视频。文件保留在原有下载目录。</p>
+            </div>
+            <button id="refresh-library-button" type="button" class="button" data-i18n="library.refresh">刷新媒体库</button>
+          </div>
+          <div id="library-stats" class="diagnostics-grid"></div>
+          <section class="card maintenance-panel" aria-labelledby="maintenance-title">
+            <div class="section-head">
+              <div>
+                <p class="section-kicker">OPERATIONS</p>
+                <h3 id="maintenance-title" data-i18n="ops.title">Обслуживание и резервные копии</h3>
+                <p class="section-note" data-i18n="ops.note">Управление резервными копиями медиатеки и проверкой целостности.</p>
+              </div>
+              <button id="refresh-ops-button" type="button" class="button button-small" data-i18n="ops.refresh">Обновить</button>
+            </div>
+            <div class="maintenance-actions">
+              <button id="create-backup-button" type="button" class="button button-primary" data-i18n="ops.createBackup">Создать резервную копию</button>
+              <button id="run-maintenance-button" type="button" class="button" data-i18n="ops.runMaintenance">Запустить проверку и очистку</button>
+            </div>
+            <p id="ops-status" class="status" aria-live="polite"></p>
+            <div class="maintenance-backups-head">
+              <strong data-i18n="ops.backups">Резервные копии медиатеки</strong>
+              <span id="backup-count" class="library-selection-count"></span>
+            </div>
+            <div id="backup-list" class="backup-list" aria-live="polite"></div>
+            <p class="section-note maintenance-footnote" data-i18n="ops.scope">Копии включают индекс, коллекции и избранное, но не сами медиафайлы и секреты. Восстановление заменяет текущие метаданные.</p>
+          </section>
+          <div class="library-collections-toolbar">
+            <label class="field library-collection-create">
+              <span data-i18n="library.newCollection">Новая коллекция</span>
+              <input id="library-collection-name" type="text" maxlength="80" placeholder="Collection name">
+            </label>
+            <button id="create-library-collection" type="button" class="button" data-i18n="library.createCollection">Создать коллекцию</button>
+            <label class="field library-collection-filter">
+              <span data-i18n="library.collection">Коллекция</span>
+              <select id="library-collection-filter">
+                <option value="" data-i18n="library.allCollections">Все коллекции</option>
+              </select>
+            </label>
+            <button id="delete-library-collection" type="button" class="button button-small" data-i18n="library.deleteCollection">Удалить коллекцию</button>
+            <label class="library-favorites-toggle">
+              <input id="library-favorites-only" type="checkbox">
+              <span data-i18n="library.favoritesOnly">Только избранное</span>
+            </label>
+            <label class="library-favorites-toggle">
+              <input id="library-duplicates-only" type="checkbox">
+              <span data-i18n="library.duplicatesOnly">Только дубликаты</span>
+            </label>
+          </div>
+          <div class="library-toolbar">
+            <label class="field library-search">
+              <span data-i18n="library.search">搜索文件名或路径</span>
+              <input id="library-search" type="search" maxlength="200" placeholder="Search media...">
+            </label>
+            <label class="field library-type">
+              <span data-i18n="library.type">Тип</span>
+              <select id="library-type">
+                <option value="" data-i18n="library.all">Все файлы</option>
+                <option value="image" data-i18n="library.images">Изображения</option>
+                <option value="video" data-i18n="library.videos">Видео</option>
+              </select>
+            </label>
+            <label class="field library-type">
+              <span data-i18n="library.platform">Платформа</span>
+              <select id="library-platform">
+                <option value="" data-i18n="library.allPlatforms">Все платформы</option>
+                <option value="xhs">Xiaohongshu</option>
+                <option value="x">X</option>
+                <option value="douyin">Douyin</option>
+                <option value="unknown" data-i18n="library.unknown">Неизвестно</option>
+              </select>
+            </label>
+            <label class="field library-date">
+              <span data-i18n="library.from">С даты</span>
+              <input id="library-after" type="date">
+            </label>
+            <label class="field library-date">
+              <span data-i18n="library.to">По дату</span>
+              <input id="library-before" type="date">
+            </label>
+          </div>
+          <div class="library-management-toolbar">
+            <label class="field library-sort-field">
+              <span data-i18n="library.sort">Сортировка</span>
+              <select id="library-sort">
+                <option value="modifiedAt:desc" data-i18n="library.sortNewest">Сначала новые</option>
+                <option value="modifiedAt:asc" data-i18n="library.sortOldest">Сначала старые</option>
+                <option value="name:asc" data-i18n="library.sortName">Имя А–Я</option>
+                <option value="name:desc" data-i18n="library.sortNameDesc">Имя Я–А</option>
+                <option value="size:desc" data-i18n="library.sortLargest">Сначала крупные</option>
+                <option value="size:asc" data-i18n="library.sortSmallest">Сначала маленькие</option>
+              </select>
+            </label>
+            <button id="library-select-page" type="button" class="button button-small" data-i18n="library.selectPage">Выбрать страницу</button>
+            <span id="library-selection-count" class="library-selection-count" aria-live="polite"></span>
+            <button id="library-bulk-favorite" type="button" class="button button-small" data-i18n="library.bulkFavorite" disabled>В избранное</button>
+            <select id="library-bulk-collection" class="library-bulk-collection" aria-label="Collection">
+              <option value="" data-i18n="library.bulkCollectionPlaceholder">Коллекция для выбранных</option>
+            </select>
+            <button id="library-bulk-add-collection" type="button" class="button button-small" data-i18n="library.bulkAddCollection" disabled>Добавить в коллекцию</button>
+            <button id="library-bulk-delete" type="button" class="button button-small library-delete-button" data-i18n="library.bulkDelete" disabled>Удалить выбранные</button>
+          </div>
+          <p id="library-status" class="status" aria-live="polite"></p>
+          <div id="library-grid" class="library-grid" aria-live="polite"></div>
+          <div class="library-pagination">
+            <button id="library-page-previous" type="button" class="button button-small" data-i18n="library.previous" disabled>Назад</button>
+            <span id="library-page-label" aria-live="polite"></span>
+            <button id="library-page-next" type="button" class="button button-small" data-i18n="library.next" disabled>Далее</button>
+          </div>
+          <dialog id="library-viewer" class="library-viewer">
+            <div class="library-viewer-header">
+              <strong id="library-viewer-title"></strong>
+              <button id="library-viewer-close" type="button" class="button button-small" data-i18n="library.closeViewer">Закрыть</button>
+            </div>
+            <div id="library-viewer-content" class="library-viewer-content"></div>
+          </dialog>
         </section>
       </section>
 

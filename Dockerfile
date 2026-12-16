@@ -3,6 +3,7 @@ FROM node:22-alpine
 WORKDIR /app
 
 RUN apk add --no-cache \
+  ffmpeg \
   py3-pip \
   python3 \
   su-exec
@@ -38,6 +39,9 @@ RUN python3 -m venv /opt/douyin-venv \
   && chown -R node:node /app /data /opt/douyin-downloader
 
 EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-3000}/healthz" || exit 1
 
 ENTRYPOINT ["rednote-entrypoint.sh"]
 

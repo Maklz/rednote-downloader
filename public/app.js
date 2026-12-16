@@ -37,6 +37,50 @@ const saveTelegramConfigButton = document.querySelector('#save-telegram-config-b
 const refreshRuntimeButton = document.querySelector('#refresh-runtime-button');
 
 const refreshDiagnosticsButton = document.querySelector('#refresh-diagnostics-button');
+const jobCreateForm = document.querySelector('#job-create-form');
+const jobInput = document.querySelector('#job-input');
+const jobDownload = document.querySelector('#job-download');
+const jobSubmitButton = document.querySelector('#job-submit-button');
+const refreshJobsButton = document.querySelector('#refresh-jobs-button');
+const jobsStatusEl = document.querySelector('#jobs-status');
+const jobsStatsEl = document.querySelector('#jobs-stats');
+const jobsListEl = document.querySelector('#jobs-list');
+const jobsStatusFilter = document.querySelector('#jobs-status-filter');
+const refreshLibraryButton = document.querySelector('#refresh-library-button');
+const librarySearch = document.querySelector('#library-search');
+const libraryType = document.querySelector('#library-type');
+const libraryPlatform = document.querySelector('#library-platform');
+const libraryAfter = document.querySelector('#library-after');
+const libraryBefore = document.querySelector('#library-before');
+const libraryCollectionName = document.querySelector('#library-collection-name');
+const createLibraryCollectionButton = document.querySelector('#create-library-collection');
+const libraryCollectionFilter = document.querySelector('#library-collection-filter');
+const libraryFavoritesOnly = document.querySelector('#library-favorites-only');
+const libraryDuplicatesOnly = document.querySelector('#library-duplicates-only');
+const deleteLibraryCollectionButton = document.querySelector('#delete-library-collection');
+const libraryStatusEl = document.querySelector('#library-status');
+const libraryStatsEl = document.querySelector('#library-stats');
+const libraryGridEl = document.querySelector('#library-grid');
+const librarySort = document.querySelector('#library-sort');
+const librarySelectPageButton = document.querySelector('#library-select-page');
+const librarySelectionCount = document.querySelector('#library-selection-count');
+const libraryBulkFavoriteButton = document.querySelector('#library-bulk-favorite');
+const libraryBulkCollection = document.querySelector('#library-bulk-collection');
+const libraryBulkAddCollectionButton = document.querySelector('#library-bulk-add-collection');
+const libraryBulkDeleteButton = document.querySelector('#library-bulk-delete');
+const libraryPagePreviousButton = document.querySelector('#library-page-previous');
+const libraryPageNextButton = document.querySelector('#library-page-next');
+const libraryPageLabel = document.querySelector('#library-page-label');
+const libraryViewer = document.querySelector('#library-viewer');
+const libraryViewerTitle = document.querySelector('#library-viewer-title');
+const libraryViewerContent = document.querySelector('#library-viewer-content');
+const libraryViewerCloseButton = document.querySelector('#library-viewer-close');
+const refreshOpsButton = document.querySelector('#refresh-ops-button');
+const createBackupButton = document.querySelector('#create-backup-button');
+const runMaintenanceButton = document.querySelector('#run-maintenance-button');
+const opsStatusEl = document.querySelector('#ops-status');
+const backupListEl = document.querySelector('#backup-list');
+const backupCountEl = document.querySelector('#backup-count');
 const diagnosticsCardsEl = document.querySelector('#diagnostics-cards');
 const diagnosticsChecksEl = document.querySelector('#diagnostics-checks');
 const diagnosticsHintsEl = document.querySelector('#diagnostics-hints');
@@ -53,6 +97,12 @@ let latestNote = null;
 let latestDownload = null;
 let latestDiagnostics = null;
 let latestResults = [];
+let libraryOffset = 0;
+let libraryTotal = 0;
+let libraryThumbnailObserver = null;
+const libraryThumbnailObjectUrls = new Set();
+const LIBRARY_PAGE_SIZE = 48;
+const librarySelectedIds = new Set();
 
 const UI_LANGUAGE_STORAGE_KEY = 'rednote-ui-language';
 const TRANSLATIONS = {
@@ -60,6 +110,115 @@ const TRANSLATIONS = {
     'meta.title': 'RedNote Downloader',
     'tabs.aria': '主功能标签',
     'tabs.resolve': '解析下载',
+    'tabs.jobs': '任务队列',
+    'tabs.library': '媒体库',
+    'ops.title': 'Обслуживание и резервные копии',
+    'ops.note': 'Управление резервными копиями медиатеки и проверкой целостности.',
+    'ops.refresh': 'Обновить',
+    'ops.createBackup': 'Создать резервную копию',
+    'ops.runMaintenance': 'Запустить проверку и очистку',
+    'ops.backups': 'Резервные копии медиатеки',
+    'ops.scope': 'Копии включают индекс, коллекции и избранное, но не сами медиафайлы и секреты. Восстановление заменяет текущие метаданные.',
+    'ops.empty': 'Резервных копий пока нет.',
+    'ops.created': 'Резервная копия создана.',
+    'ops.verified': 'Контрольная сумма и структура копии корректны.',
+    'ops.restored': 'Резервная копия восстановлена. Обновите медиатеку.',
+    'ops.maintenanceDone': 'Обслуживание завершено.',
+    'ops.verify': 'Проверить',
+    'ops.restore': 'Восстановить',
+    'ops.restoreConfirm': 'Восстановить эту копию? Текущий индекс, коллекции и избранное будут заменены.',
+    'ops.bytes': 'Размер',
+    'ops.modified': 'Создана',
+    'library.title': '媒体库',
+    'library.note': '浏览服务器已下载的图片和视频。文件保留在原有下载目录。',
+    'library.refresh': '刷新媒体库',
+    'library.search': '搜索文件名或路径',
+    'library.type': '类型',
+    'library.platform': '平台',
+    'library.allPlatforms': '全部平台',
+    'library.unknown': '未知',
+    'library.from': '开始日期',
+    'library.to': '结束日期',
+    'library.all': '全部文件',
+    'library.images': '图片',
+    'library.videos': '视频',
+    'library.empty': '没有找到媒体文件。先下载一些内容。',
+    'library.sort': '排序方式',
+    'library.sortNewest': '最新优先',
+    'library.sortOldest': '最早优先',
+    'library.sortName': '名称 A–Z',
+    'library.sortNameDesc': '名称 Z–A',
+    'library.sortLargest': '文件最大优先',
+    'library.sortSmallest': '文件最小优先',
+    'library.selectPage': '选择本页',
+    'library.selected': '已选择',
+    'library.selectionLimit': '批量操作最多选择 100 个项目。',
+    'library.bulkFavorite': '加入收藏',
+    'library.bulkCollectionPlaceholder': '为所选项目选择收藏集',
+    'library.bulkAddCollection': '加入收藏集',
+    'library.bulkDelete': '删除所选项目',
+    'library.bulkDeleteConfirm': '从服务器永久删除所选媒体文件？此操作无法撤销。',
+    'library.bulkUpdated': '所选媒体项目已更新。',
+    'library.bulkDeleted': '所选文件已删除。',
+    'library.previous': '上一页',
+    'library.next': '下一页',
+    'library.pageOf': '第 {page} 页，共 {pages} 页 · {total} 个项目',
+    'library.closeViewer': '关闭',
+    'library.openViewer': '打开预览',
+    'library.thumbnailUnavailable': '预览不可用',
+    'library.loading': '正在扫描媒体目录...',
+    'library.failed': '加载媒体库失败',
+    'library.total': '文件总数',
+    'library.imageCount': '图片',
+    'library.videoCount': '视频',
+    'library.location': '目录',
+    'library.source': '来源任务',
+    'library.delete': '删除文件',
+    'library.download': '下载',
+    'library.newCollection': '新建收藏集',
+    'library.createCollection': '创建收藏集',
+    'library.collection': '收藏集',
+    'library.allCollections': '全部收藏集',
+    'library.favoritesOnly': '仅显示收藏',
+    'library.favorite': '加入收藏',
+    'library.unfavorite': '取消收藏',
+    'library.addToCollection': '加入收藏集',
+    'library.collectionCreated': '收藏集已创建。',
+    'library.collectionDeleted': '收藏集已删除。',
+    'library.collectionNameRequired': '请输入收藏集名称。',
+    'library.collectionDeleteConfirm': '删除当前收藏集？媒体文件不会被删除。',
+    'library.deleteCollection': '删除收藏集',
+    'library.duplicatesOnly': '仅显示重复文件',
+    'library.duplicate': '重复文件',
+    'library.duplicateGroups': '重复组',
+    'library.deleteConfirm': '确定从服务器删除这个文件吗？此操作无法撤销。',
+    'library.deleted': '文件已删除。',
+    'library.deleteFailed': '删除文件失败',
+    'library.size': '大小',
+    'library.modified': '修改时间',
+    'jobs.title': '任务队列',
+    'jobs.note': '创建、监控和重试媒体处理任务。状态会自动刷新。',
+    'jobs.refresh': '刷新',
+    'jobs.input': '媒体链接',
+    'jobs.download': '下载媒体到服务器',
+    'jobs.enqueue': '加入队列',
+    'jobs.history': '任务历史',
+    'jobs.filter': '状态筛选',
+    'jobs.filterAll': '全部',
+    'jobs.empty': '还没有任务。提交一个媒体链接以开始。',
+    'jobs.created': '任务已加入队列。',
+    'jobs.createFailed': '创建任务失败',
+    'jobs.refreshFailed': '加载任务失败',
+    'jobs.cancel': '取消',
+    'jobs.retry': '重试',
+    'jobs.createdAt': '创建时间',
+    'jobs.attempts': '尝试次数',
+    'jobs.error': '错误',
+    'jobs.stats.queued': '等待中',
+    'jobs.stats.running': '运行中',
+    'jobs.stats.completed': '已完成',
+    'jobs.stats.failed': '失败',
+    'jobs.stats.cancelled': '已取消',
     'tabs.diagnostics': '诊断',
     'resolve.title': '帖子解析与下载',
     'resolve.input.label': '分享链接或文案',
@@ -119,7 +278,7 @@ const TRANSLATIONS = {
     'results.errors.title': '以下链接处理失败：',
     'footer.aria': '项目元信息',
     'footer.openSource': '开源',
-    'error.adminTokenRequired': '当前实例启用了管理令牌，页面内不再提供录入入口。请通过 API Header 访问，或关闭 REDNOTE_ADMIN_TOKEN。',
+    'error.adminTokenRequired': '请输入服务器配置的管理令牌。令牌仅保存在当前浏览器会话中。',
     'error.requestFailed': '请求失败',
     'error.proxyDownloadFailed': '代理下载失败',
     'error.proxyDownloadFailedStatus': '代理下载失败 ({status})',
@@ -188,6 +347,115 @@ const TRANSLATIONS = {
     'meta.title': 'RedNote Downloader',
     'tabs.aria': 'Primary tabs',
     'tabs.resolve': 'Resolve',
+    'tabs.jobs': 'Queue',
+    'tabs.library': 'Library',
+    'ops.title': 'Maintenance & backups',
+    'ops.note': 'Manage media-library backups and integrity checks.',
+    'ops.refresh': 'Refresh',
+    'ops.createBackup': 'Create backup',
+    'ops.runMaintenance': 'Run integrity check & cleanup',
+    'ops.backups': 'Media-library backups',
+    'ops.scope': 'Backups include the index, collections and favorites, but not media binaries or secrets. Restore replaces current library metadata.',
+    'ops.empty': 'No backups yet.',
+    'ops.created': 'Backup created.',
+    'ops.verified': 'Backup checksum and schema are valid.',
+    'ops.restored': 'Backup restored. Refresh the media library.',
+    'ops.maintenanceDone': 'Maintenance completed.',
+    'ops.verify': 'Verify',
+    'ops.restore': 'Restore',
+    'ops.restoreConfirm': 'Restore this backup? The current index, collections and favorites will be replaced.',
+    'ops.bytes': 'Size',
+    'ops.modified': 'Created',
+    'library.title': 'Media Library',
+    'library.note': 'Browse images and videos already downloaded to the server. Files stay in their existing folders.',
+    'library.refresh': 'Refresh Library',
+    'library.search': 'Search filename or path',
+    'library.type': 'Type',
+    'library.platform': 'Platform',
+    'library.allPlatforms': 'All platforms',
+    'library.unknown': 'Unknown',
+    'library.from': 'From date',
+    'library.to': 'To date',
+    'library.all': 'All files',
+    'library.images': 'Images',
+    'library.videos': 'Videos',
+    'library.empty': 'No media files found. Download some content first.',
+    'library.sort': 'Sort by',
+    'library.sortNewest': 'Newest first',
+    'library.sortOldest': 'Oldest first',
+    'library.sortName': 'Name A–Z',
+    'library.sortNameDesc': 'Name Z–A',
+    'library.sortLargest': 'Largest first',
+    'library.sortSmallest': 'Smallest first',
+    'library.selectPage': 'Select this page',
+    'library.selected': 'Selected',
+    'library.selectionLimit': 'Bulk actions are limited to 100 items. Deselect some items first.',
+    'library.bulkFavorite': 'Add favorites',
+    'library.bulkCollectionPlaceholder': 'Choose a collection for selected items',
+    'library.bulkAddCollection': 'Add to collection',
+    'library.bulkDelete': 'Delete selected',
+    'library.bulkDeleteConfirm': 'Permanently delete the selected media files from the server? This cannot be undone.',
+    'library.bulkUpdated': 'Selected media items updated.',
+    'library.bulkDeleted': 'Selected files deleted.',
+    'library.previous': 'Previous',
+    'library.next': 'Next',
+    'library.pageOf': 'Page {page} of {pages} · {total} items',
+    'library.closeViewer': 'Close',
+    'library.openViewer': 'Open preview',
+    'library.thumbnailUnavailable': 'Preview unavailable',
+    'library.loading': 'Scanning media folders...',
+    'library.failed': 'Failed to load media library',
+    'library.total': 'Total files',
+    'library.imageCount': 'Images',
+    'library.videoCount': 'Videos',
+    'library.location': 'Folder',
+    'library.source': 'Source job',
+    'library.delete': 'Delete file',
+    'library.download': 'Download',
+    'library.newCollection': 'New collection',
+    'library.createCollection': 'Create collection',
+    'library.collection': 'Collection',
+    'library.allCollections': 'All collections',
+    'library.favoritesOnly': 'Favorites only',
+    'library.favorite': 'Add favorite',
+    'library.unfavorite': 'Remove favorite',
+    'library.addToCollection': 'Add to collection',
+    'library.collectionCreated': 'Collection created.',
+    'library.collectionDeleted': 'Collection deleted.',
+    'library.collectionNameRequired': 'Enter a collection name.',
+    'library.collectionDeleteConfirm': 'Delete this collection? Media files will not be deleted.',
+    'library.deleteCollection': 'Delete collection',
+    'library.duplicatesOnly': 'Duplicates only',
+    'library.duplicate': 'Duplicate',
+    'library.duplicateGroups': 'Duplicate groups',
+    'library.deleteConfirm': 'Delete this file from the server? This cannot be undone.',
+    'library.deleted': 'File deleted.',
+    'library.deleteFailed': 'Failed to delete file',
+    'library.size': 'Size',
+    'library.modified': 'Modified',
+    'jobs.title': 'Media Job Queue',
+    'jobs.note': 'Create, monitor, and retry media processing jobs. Status refreshes automatically.',
+    'jobs.refresh': 'Refresh',
+    'jobs.input': 'Media URL',
+    'jobs.download': 'Download media to the server',
+    'jobs.enqueue': 'Enqueue Job',
+    'jobs.history': 'Job History',
+    'jobs.filter': 'Filter by status',
+    'jobs.filterAll': 'All',
+    'jobs.empty': 'No jobs yet. Submit a media URL to get started.',
+    'jobs.created': 'Job added to the queue.',
+    'jobs.createFailed': 'Failed to create job',
+    'jobs.refreshFailed': 'Failed to load jobs',
+    'jobs.cancel': 'Cancel',
+    'jobs.retry': 'Retry',
+    'jobs.createdAt': 'Created',
+    'jobs.attempts': 'Attempts',
+    'jobs.error': 'Error',
+    'jobs.stats.queued': 'Queued',
+    'jobs.stats.running': 'Running',
+    'jobs.stats.completed': 'Completed',
+    'jobs.stats.failed': 'Failed',
+    'jobs.stats.cancelled': 'Cancelled',
     'tabs.diagnostics': 'Diagnostics',
     'resolve.title': 'Resolve And Download',
     'resolve.input.label': 'Share URL or text',
@@ -247,7 +515,7 @@ const TRANSLATIONS = {
     'results.errors.title': 'The following inputs failed:',
     'footer.aria': 'Project metadata',
     'footer.openSource': 'Open Source',
-    'error.adminTokenRequired': 'This instance requires an admin token. The UI no longer exposes a token input, so use the API header or disable REDNOTE_ADMIN_TOKEN.',
+    'error.adminTokenRequired': 'Enter the admin token configured on the server. It is stored only for this browser session.',
     'error.requestFailed': 'Request failed',
     'error.proxyDownloadFailed': 'Proxy download failed',
     'error.proxyDownloadFailedStatus': 'Proxy download failed ({status})',
@@ -401,17 +669,58 @@ function switchTab(tabId) {
   tabPanels.forEach((panel) => {
     panel.classList.toggle('active', panel.id === `tab-${tabId}`);
   });
+
+  if (tabId === 'jobs') loadJobs({ quiet: true }).catch(() => {});
+  if (tabId === 'library') {
+    loadMediaLibrary({ quiet: true }).catch(() => {});
+    loadOperationsPanel({ quiet: true }).catch(() => {});
+  }
 }
+
+const ADMIN_TOKEN_SESSION_KEY = 'rednote-admin-token';
+let adminTokenInMemory = '';
 
 async function fetchJson(url, options) {
   const requestOptions = options ? { ...options } : {};
   requestOptions.headers = new Headers(requestOptions.headers || {});
 
-  const response = await fetch(url, requestOptions);
-  const data = await response.json().catch(() => null);
+  let adminToken = adminTokenInMemory;
+  try {
+    adminToken = window.sessionStorage.getItem(ADMIN_TOKEN_SESSION_KEY) || adminToken;
+  } catch {
+    // Session storage can be unavailable in hardened browser contexts.
+  }
+  if (adminToken) {
+    requestOptions.headers.set('X-Admin-Token', adminToken);
+  }
+
+  let response = await fetch(url, requestOptions);
+  let data = await response.json().catch(() => null);
+
+  if (response.status === 401 && !/admin access is not configured/i.test(data?.error || '')) {
+    const enteredToken = window.prompt(t('error.adminTokenRequired'));
+    if (enteredToken?.trim()) {
+      adminToken = enteredToken.trim();
+      adminTokenInMemory = adminToken;
+      requestOptions.headers.set('X-Admin-Token', adminToken);
+      try {
+        window.sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, adminToken);
+      } catch {
+        // The in-memory copy keeps the token available for this page session.
+      }
+      response = await fetch(url, requestOptions);
+      data = await response.json().catch(() => null);
+    }
+  }
 
   if (response.status === 401) {
-    throw new Error(t('error.adminTokenRequired'));
+    adminTokenInMemory = '';
+    try {
+      window.sessionStorage.removeItem(ADMIN_TOKEN_SESSION_KEY);
+    } catch {
+      // Ignore unavailable session storage.
+    }
+    throw new Error(data?.error || t('error.adminTokenRequired'));
   }
 
   if (!response.ok || !data?.ok) {
@@ -419,6 +728,65 @@ async function fetchJson(url, options) {
   }
 
   return data;
+}
+
+async function fetchMediaBlob(url) {
+  const headers = new Headers();
+  let adminToken = adminTokenInMemory;
+  try {
+    adminToken = window.sessionStorage.getItem(ADMIN_TOKEN_SESSION_KEY) || adminToken;
+  } catch {
+    // Session storage can be unavailable in hardened browser contexts.
+  }
+  if (adminToken) headers.set('X-Admin-Token', adminToken);
+  let response = await fetch(url, { headers });
+  if (response.status === 401 && !/admin access is not configured/i.test((await response.clone().json().catch(() => null))?.error || '')) {
+    const enteredToken = window.prompt(t('error.adminTokenRequired'));
+    if (enteredToken?.trim()) {
+      adminToken = enteredToken.trim();
+      adminTokenInMemory = adminToken;
+      headers.set('X-Admin-Token', adminToken);
+      try {
+        window.sessionStorage.setItem(ADMIN_TOKEN_SESSION_KEY, adminToken);
+      } catch {
+        // Keep the in-memory token for this page session.
+      }
+      response = await fetch(url, { headers });
+    }
+  }
+  if (!response.ok) throw new Error(t('library.thumbnailUnavailable'));
+  return response.blob();
+}
+
+function observeLibraryThumbnails() {
+  libraryThumbnailObserver?.disconnect();
+  libraryThumbnailObserver = null;
+  for (const objectUrl of libraryThumbnailObjectUrls) URL.revokeObjectURL(objectUrl);
+  libraryThumbnailObjectUrls.clear();
+  const images = [...libraryGridEl.querySelectorAll('[data-library-thumbnail]')];
+  const load = async (image) => {
+    try {
+      const blob = await fetchMediaBlob(image.dataset.libraryThumbnail);
+      if (!image.isConnected) return;
+      const objectUrl = URL.createObjectURL(blob);
+      libraryThumbnailObjectUrls.add(objectUrl);
+      image.src = objectUrl;
+    } catch {
+      image.hidden = true;
+    }
+  };
+  if ('IntersectionObserver' in window) {
+    libraryThumbnailObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        libraryThumbnailObserver.unobserve(entry.target);
+        void load(entry.target);
+      }
+    }, { rootMargin: '180px' });
+    for (const image of images) libraryThumbnailObserver.observe(image);
+  } else {
+    for (const image of images) void load(image);
+  }
 }
 
 function setStatus(message, isError = false) {
@@ -1165,6 +1533,478 @@ function applyConfigToForm(config, telegram) {
   telegramClearToken.checked = false;
 }
 
+function setJobsStatus(message, tone = '') {
+  setMessage(jobsStatusEl, message, tone);
+}
+
+function renderJobs(data) {
+  const stats = data.stats || {};
+  const statKeys = ['queued', 'running', 'completed', 'failed', 'cancelled'];
+  jobsStatsEl.innerHTML = statKeys.map((key) => `
+    <article class="diag-card job-stat">
+      <span class="diag-label">${escapeHtml(t(`jobs.stats.${key}`))}</span>
+      <strong>${Number(stats[key] || 0)}</strong>
+    </article>
+  `).join('');
+
+  const jobs = data.jobs || [];
+  if (!jobs.length) {
+    jobsListEl.innerHTML = `<p class="hint-empty">${escapeHtml(t('jobs.empty'))}</p>`;
+    return;
+  }
+
+  jobsListEl.innerHTML = jobs.map((job) => {
+    const canCancel = job.status === 'queued';
+    const canRetry = job.status === 'failed' || job.status === 'cancelled';
+    const title = job.payload?.input || job.id;
+    const created = job.createdAt ? new Date(job.createdAt).toLocaleString() : '';
+    return `
+      <article class="job-item">
+        <div class="job-item-main">
+          <div class="job-item-heading">
+            <strong>${escapeHtml(title)}</strong>
+            <span class="job-state job-state-${escapeHtml(job.status)}">${escapeHtml(job.status)}</span>
+          </div>
+          <div class="job-meta">
+            <span>${escapeHtml(t('jobs.createdAt'))}: ${escapeHtml(created)}</span>
+            <span>${escapeHtml(t('jobs.attempts'))}: ${Number(job.attempts || 0)}</span>
+            <code>${escapeHtml(job.id)}</code>
+          </div>
+          ${job.error ? `<p class="job-error">${escapeHtml(t('jobs.error'))}: ${escapeHtml(job.error)}</p>` : ''}
+        </div>
+        <div class="job-actions">
+          ${canCancel ? `<button class="button button-small" type="button" data-job-action="cancel" data-job-id="${escapeHtml(job.id)}">${escapeHtml(t('jobs.cancel'))}</button>` : ''}
+          ${canRetry ? `<button class="button button-small" type="button" data-job-action="retry" data-job-id="${escapeHtml(job.id)}">${escapeHtml(t('jobs.retry'))}</button>` : ''}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function loadJobs({ quiet = false } = {}) {
+  try {
+    const status = jobsStatusFilter.value;
+    const query = new URLSearchParams({ limit: '100' });
+    if (status) query.set('status', status);
+    const data = await fetchJson(`/api/jobs?${query.toString()}`);
+    renderJobs(data);
+    if (!quiet) setJobsStatus('');
+  } catch (error) {
+    if (!quiet) setJobsStatus(error instanceof Error ? error.message : t('jobs.refreshFailed'), 'error');
+    throw error;
+  }
+}
+
+async function createJob(event) {
+  event.preventDefault();
+  const value = jobInput.value.trim();
+  if (!value) return;
+  jobSubmitButton.disabled = true;
+  try {
+    await fetchJson('/api/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: value, download: jobDownload.checked }),
+    });
+    jobInput.value = '';
+    setJobsStatus(t('jobs.created'), 'success');
+    await loadJobs({ quiet: true });
+  } catch (error) {
+    setJobsStatus(error instanceof Error ? error.message : t('jobs.createFailed'), 'error');
+  } finally {
+    jobSubmitButton.disabled = false;
+  }
+}
+
+async function handleJobAction(event) {
+  const button = event.target.closest('[data-job-action]');
+  if (!button) return;
+  const { jobAction, jobId } = button.dataset;
+  button.disabled = true;
+  try {
+    if (jobAction === 'cancel') {
+      await fetchJson(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+    } else if (jobAction === 'retry') {
+      await fetchJson(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+    }
+    await loadJobs({ quiet: true });
+  } catch (error) {
+    setJobsStatus(error instanceof Error ? error.message : t('jobs.refreshFailed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function formatMediaBytes(value) {
+  const bytes = Number(value) || 0;
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let amount = bytes / 1024;
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) {
+    amount /= 1024;
+    unit += 1;
+  }
+  return `${amount.toFixed(amount >= 100 ? 0 : 1)} ${units[unit]}`;
+}
+
+function updateLibrarySelectionControls() {
+  const count = librarySelectedIds.size;
+  librarySelectionCount.textContent = count ? `${t('library.selected')}: ${count}` : '';
+  libraryBulkFavoriteButton.disabled = count === 0;
+  libraryBulkAddCollectionButton.disabled = count === 0 || !libraryBulkCollection.value;
+  libraryBulkDeleteButton.disabled = count === 0;
+}
+
+function renderMediaLibrary(data) {
+  const collections = data.collections || [];
+  const selectedCollection = libraryCollectionFilter.value;
+  libraryCollectionFilter.innerHTML = `<option value="">${escapeHtml(t('library.allCollections'))}</option>` + collections.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  if (collections.some((item) => item.id === selectedCollection)) libraryCollectionFilter.value = selectedCollection;
+  libraryBulkCollection.innerHTML = `<option value="">${escapeHtml(t('library.bulkCollectionPlaceholder'))}</option>` + collections.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  const stats = data.stats || {};
+  libraryStatsEl.innerHTML = [
+    ['total', stats.total || 0],
+    ['imageCount', stats.images || 0],
+    ['videoCount', stats.videos || 0],
+    ['duplicateGroups', stats.duplicateGroups || 0],
+  ].map(([key, value]) => `
+    <article class="diag-card">
+      <span class="diag-label">${escapeHtml(t(`library.${key}`))}</span>
+      <strong>${Number(value)}</strong>
+    </article>
+  `).join('');
+
+  const files = data.files || [];
+  libraryTotal = Number(data.pagination?.total ?? stats.total ?? files.length);
+  const page = Math.floor(libraryOffset / LIBRARY_PAGE_SIZE) + 1;
+  const pages = Math.max(1, Math.ceil(libraryTotal / LIBRARY_PAGE_SIZE));
+  libraryPageLabel.textContent = t('library.pageOf')
+    .replace('{page}', String(page))
+    .replace('{pages}', String(pages))
+    .replace('{total}', String(libraryTotal));
+  libraryPagePreviousButton.disabled = libraryOffset <= 0;
+  libraryPageNextButton.disabled = !data.pagination?.hasMore;
+  librarySelectPageButton.disabled = files.length === 0;
+  if (!files.length) {
+    libraryGridEl.innerHTML = `<p class="hint-empty">${escapeHtml(t('library.empty'))}</p>`;
+    updateLibrarySelectionControls();
+    return;
+  }
+
+  libraryGridEl.innerHTML = files.map((file) => {
+    const previewData = `data-library-open="1" data-library-id="${escapeHtml(file.id)}" data-library-url="${escapeHtml(file.url)}" data-library-type="${escapeHtml(file.type)}" data-library-name="${escapeHtml(file.name)}"`;
+    const preview = file.type === 'image'
+      ? `<button class="library-preview-button" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img src="${escapeHtml(file.url)}" alt="${escapeHtml(file.name)}" loading="lazy"></button>`
+      : `<button class="library-preview-button library-video-thumbnail" type="button" ${previewData} aria-label="${escapeHtml(t('library.openViewer'))}"><img data-library-thumbnail="${escapeHtml(file.thumbnailUrl || '')}" alt="${escapeHtml(file.name)}" loading="lazy" onerror="this.hidden=true"><span aria-hidden="true">▶</span></button>`;
+    const source = file.sourceUrl
+      ? `<a href="${escapeHtml(file.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('library.source'))}</a>`
+      : '';
+    return `
+      <article class="library-card">
+        <label class="library-card-select"><input type="checkbox" data-library-select="1" data-library-id="${escapeHtml(file.id)}" ${librarySelectedIds.has(file.id) ? 'checked' : ''}><span>${escapeHtml(t('library.selected'))}</span></label>
+        <div class="library-preview library-preview-${escapeHtml(file.type)}">${preview}</div>
+        <div class="library-card-body">
+          <strong class="library-file-name" title="${escapeHtml(file.relativePath)}">${escapeHtml(file.name)}</strong>
+          ${file.duplicateCount > 1 ? `<span class="library-duplicate-badge">${escapeHtml(t('library.duplicate'))} · ${Number(file.duplicateCount)}</span>` : ''}
+          <div class="library-file-meta">
+            <span>${escapeHtml(file.rootLabel)} · ${escapeHtml(file.platform || 'unknown')} · ${escapeHtml(formatMediaBytes(file.size))}</span>
+            ${file.author ? `<span>${escapeHtml(file.author)}</span>` : ''}
+            <span>${escapeHtml(new Date(file.modifiedAt).toLocaleString())}</span>
+          </div>
+          <div class="library-card-actions">
+            <a class="button media-action-button" href="${escapeHtml(file.downloadUrl)}" download>${escapeHtml(t('library.download'))}</a>
+            ${source}
+            <button class="button button-small" type="button" data-library-favorite="1" data-library-id="${escapeHtml(file.id)}">${escapeHtml(t(file.favorite ? 'library.unfavorite' : 'library.favorite'))}</button>
+            <select class="library-card-collection" data-library-collection="1" data-library-id="${escapeHtml(file.id)}" aria-label="${escapeHtml(t('library.addToCollection'))}">
+              <option value="">${escapeHtml(t('library.addToCollection'))}</option>
+              ${collections.map((item) => `<option value="${escapeHtml(item.id)}" ${file.collectionIds.includes(item.id) ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
+            </select>
+            <button class="button button-small library-delete-button" type="button" data-library-delete="1" data-library-root="${escapeHtml(file.root)}" data-library-path="${escapeHtml(file.relativePath)}">${escapeHtml(t('library.delete'))}</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+  observeLibraryThumbnails();
+  updateLibrarySelectionControls();
+}
+
+async function loadOperationsPanel({ quiet = false } = {}) {
+  if (!quiet) setMessage(opsStatusEl, '');
+  try {
+    const data = await fetchJson('/api/backups');
+    const backups = Array.isArray(data.backups) ? data.backups : [];
+    backupCountEl.textContent = String(backups.length);
+    backupListEl.replaceChildren();
+    if (!backups.length) {
+      const empty = document.createElement('p');
+      empty.className = 'section-note';
+      empty.textContent = t('ops.empty');
+      backupListEl.append(empty);
+      return;
+    }
+    for (const backup of backups) {
+      const row = document.createElement('div');
+      row.className = 'backup-row';
+      const details = document.createElement('div');
+      details.className = 'backup-details';
+      const name = document.createElement('strong');
+      name.textContent = backup.fileName;
+      const meta = document.createElement('span');
+      const date = backup.modifiedAt ? new Date(backup.modifiedAt).toLocaleString() : '';
+      const size = Number(backup.bytes || 0);
+      meta.textContent = `${t('ops.modified')}: ${date} · ${t('ops.bytes')}: ${formatMediaBytes(size)}`;
+      details.append(name, meta);
+      const actions = document.createElement('div');
+      actions.className = 'backup-row-actions';
+      const verify = document.createElement('button');
+      verify.type = 'button';
+      verify.className = 'button button-small';
+      verify.textContent = t('ops.verify');
+      verify.addEventListener('click', () => verifyBackup(backup.fileName, verify));
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'button button-small';
+      restore.textContent = t('ops.restore');
+      restore.addEventListener('click', () => restoreBackup(backup.fileName, restore));
+      actions.append(verify, restore);
+      row.append(details, actions);
+      backupListEl.append(row);
+    }
+  } catch (error) {
+    if (!quiet) setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  }
+}
+
+async function createMediaLibraryBackup() {
+  createBackupButton.disabled = true;
+  try {
+    await fetchJson('/api/backups', { method: 'POST' });
+    setMessage(opsStatusEl, t('ops.created'));
+    await loadOperationsPanel({ quiet: true });
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    createBackupButton.disabled = false;
+  }
+}
+
+async function verifyBackup(fileName, button) {
+  button.disabled = true;
+  try {
+    await fetchJson('/api/backups/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName }),
+    });
+    setMessage(opsStatusEl, t('ops.verified'));
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function restoreBackup(fileName, button) {
+  if (!window.confirm(t('ops.restoreConfirm'))) return;
+  button.disabled = true;
+  try {
+    await fetchJson('/api/backups/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName, confirm: true }),
+    });
+    libraryOffset = 0;
+    librarySelectedIds.clear();
+    await loadMediaLibrary({ quiet: true, refresh: true });
+    await loadOperationsPanel({ quiet: true });
+    setMessage(opsStatusEl, t('ops.restored'));
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function runMediaMaintenance() {
+  runMaintenanceButton.disabled = true;
+  try {
+    const result = await fetchJson('/api/maintenance/run', { method: 'POST' });
+    const report = result.report || {};
+    const removed = Number(report.cache?.removed || 0);
+    const checked = Number(report.integrity?.checked || 0);
+    const stale = Number(report.integrity?.stale || 0);
+    setMessage(opsStatusEl, `${t('ops.maintenanceDone')} Cache removed: ${removed}; checked: ${checked}; stale: ${stale}.`);
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(opsStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    runMaintenanceButton.disabled = false;
+  }
+}
+
+async function loadMediaLibrary({ quiet = false, refresh = false } = {}) {
+  if (!quiet) setMessage(libraryStatusEl, t('library.loading'));
+  try {
+    const [sort, order] = librarySort.value.split(':');
+    const params = new URLSearchParams({ limit: String(LIBRARY_PAGE_SIZE), offset: String(libraryOffset), sort, order });
+    if (librarySearch.value.trim()) params.set('q', librarySearch.value.trim());
+    if (libraryType.value) params.set('type', libraryType.value);
+    if (libraryPlatform.value) params.set('platform', libraryPlatform.value);
+    if (libraryAfter.value) params.set('after', libraryAfter.value);
+    if (libraryBefore.value) params.set('before', libraryBefore.value);
+    if (libraryCollectionFilter.value) params.set('collection', libraryCollectionFilter.value);
+    if (libraryFavoritesOnly.checked) params.set('favorites', '1');
+    if (libraryDuplicatesOnly.checked) params.set('duplicates', '1');
+    if (refresh) params.set('refresh', '1');
+    const data = await fetchJson(`/api/library?${params.toString()}`);
+    const total = Number(data.pagination?.total ?? 0);
+    if (libraryOffset > 0 && libraryOffset >= total) {
+      libraryOffset = total > 0 ? Math.floor((total - 1) / LIBRARY_PAGE_SIZE) * LIBRARY_PAGE_SIZE : 0;
+      return loadMediaLibrary({ quiet, refresh: false });
+    }
+    renderMediaLibrary(data);
+    if (!quiet) setMessage(libraryStatusEl, '');
+  } catch (error) {
+    if (!quiet) setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+    throw error;
+  }
+}
+
+async function openLibraryViewer(button) {
+  const fileName = button.dataset.libraryName || 'Media';
+  const fileUrl = button.dataset.libraryUrl;
+  const type = button.dataset.libraryType;
+  if (!fileUrl) return;
+  libraryViewerTitle.textContent = fileName;
+  libraryViewerContent.innerHTML = type === 'video'
+    ? `<video src="${escapeHtml(fileUrl)}" controls autoplay playsinline></video>`
+    : `<img src="${escapeHtml(fileUrl)}" alt="${escapeHtml(fileName)}">`;
+  if (!libraryViewer.open) libraryViewer.showModal();
+}
+
+async function runLibraryBulkAction(action, extra = {}) {
+  const ids = [...librarySelectedIds];
+  if (!ids.length) return;
+  if (ids.length > 100) {
+    setMessage(libraryStatusEl, t('library.selectionLimit'), 'error');
+    return;
+  }
+  if (action === 'delete' && !window.confirm(t('library.bulkDeleteConfirm'))) return;
+  libraryBulkFavoriteButton.disabled = true;
+  libraryBulkAddCollectionButton.disabled = true;
+  libraryBulkDeleteButton.disabled = true;
+  try {
+    const result = await fetchJson('/api/library/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ids, ...extra }),
+    });
+    librarySelectedIds.clear();
+    setMessage(libraryStatusEl, action === 'delete' ? t('library.bulkDeleted') : t('library.bulkUpdated'), 'success');
+    if (action === 'delete') libraryOffset = Math.min(libraryOffset, Math.max(0, Math.floor((libraryTotal - 1) / LIBRARY_PAGE_SIZE) * LIBRARY_PAGE_SIZE));
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    updateLibrarySelectionControls();
+  }
+}
+
+async function handleLibraryAction(event) {
+  const previewButton = event.target.closest('[data-library-open]');
+  if (previewButton) {
+    await openLibraryViewer(previewButton);
+    return;
+  }
+  const favoriteButton = event.target.closest('[data-library-favorite]');
+  if (favoriteButton) {
+    favoriteButton.disabled = true;
+    try {
+      const current = favoriteButton.textContent.trim() === t('library.unfavorite');
+      await fetchJson(`/api/library/items/${encodeURIComponent(favoriteButton.dataset.libraryId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ favorite: !current }),
+      });
+      await loadMediaLibrary({ quiet: true });
+    } catch (error) {
+      setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+    } finally {
+      favoriteButton.disabled = false;
+    }
+    return;
+  }
+  const button = event.target.closest('[data-library-delete]');
+  if (!button) return;
+  if (!window.confirm(t('library.deleteConfirm'))) return;
+  button.disabled = true;
+  try {
+    await fetchJson('/api/library/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        root: button.dataset.libraryRoot,
+        path: button.dataset.libraryPath,
+      }),
+    });
+    setMessage(libraryStatusEl, t('library.deleted'), 'success');
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.deleteFailed'), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function updateLibraryCollection(fileId) {
+  const selected = libraryGridEl.querySelector(`[data-library-collection][data-library-id="${CSS.escape(fileId)}"]`);
+  const allIds = selected?.value ? [selected.value] : [];
+  await fetchJson(`/api/library/items/${encodeURIComponent(fileId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ collectionIds: allIds }),
+  });
+  await loadMediaLibrary({ quiet: true });
+}
+
+async function createMediaLibraryCollection() {
+  const name = libraryCollectionName.value.trim();
+  if (!name) {
+    setMessage(libraryStatusEl, t('library.collectionNameRequired'), 'error');
+    return;
+  }
+  createLibraryCollectionButton.disabled = true;
+  try {
+    await fetchJson('/api/library/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    libraryCollectionName.value = '';
+    setMessage(libraryStatusEl, t('library.collectionCreated'), 'success');
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  } finally {
+    createLibraryCollectionButton.disabled = false;
+  }
+}
+
+async function deleteMediaLibraryCollection() {
+  const collectionId = libraryCollectionFilter.value;
+  if (!collectionId || !window.confirm(t('library.collectionDeleteConfirm'))) return;
+  try {
+    await fetchJson(`/api/library/collections/${encodeURIComponent(collectionId)}`, { method: 'DELETE' });
+    libraryCollectionFilter.value = '';
+    setMessage(libraryStatusEl, t('library.collectionDeleted'), 'success');
+    await loadMediaLibrary({ quiet: true });
+  } catch (error) {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  }
+}
+
 async function loadDiagnostics() {
   const data = await fetchJson(`/api/diagnostics?lang=${currentLang}`);
   latestDiagnostics = data.diagnostics;
@@ -1289,6 +2129,105 @@ cookieDropzone.addEventListener('drop', onDrop);
 saveTelegramConfigButton.addEventListener('click', saveTelegramConfig);
 refreshRuntimeButton.addEventListener('click', refreshRuntime);
 refreshDiagnosticsButton.addEventListener('click', refreshDiagnostics);
+jobCreateForm.addEventListener('submit', createJob);
+refreshJobsButton.addEventListener('click', () => loadJobs().catch(() => {}));
+jobsStatusFilter.addEventListener('change', () => loadJobs().catch(() => {}));
+jobsListEl.addEventListener('click', handleJobAction);
+refreshOpsButton.addEventListener('click', () => loadOperationsPanel().catch(() => {}));
+createBackupButton.addEventListener('click', createMediaLibraryBackup);
+runMaintenanceButton.addEventListener('click', runMediaMaintenance);
+refreshLibraryButton.addEventListener('click', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary({ refresh: true }).catch(() => {}); });
+createLibraryCollectionButton.addEventListener('click', createMediaLibraryCollection);
+deleteLibraryCollectionButton.addEventListener('click', deleteMediaLibraryCollection);
+libraryCollectionName.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') createMediaLibraryCollection();
+});
+libraryGridEl.addEventListener('change', (event) => {
+  const checkbox = event.target.closest('[data-library-select]');
+  if (checkbox) {
+    if (checkbox.checked && !librarySelectedIds.has(checkbox.dataset.libraryId) && librarySelectedIds.size >= 100) {
+      checkbox.checked = false;
+      setMessage(libraryStatusEl, t('library.selectionLimit'), 'error');
+      return;
+    }
+    if (checkbox.checked) librarySelectedIds.add(checkbox.dataset.libraryId);
+    else librarySelectedIds.delete(checkbox.dataset.libraryId);
+    updateLibrarySelectionControls();
+    return;
+  }
+  const select = event.target.closest('[data-library-collection]');
+  if (select) updateLibraryCollection(select.dataset.libraryId).catch((error) => {
+    setMessage(libraryStatusEl, error instanceof Error ? error.message : t('library.failed'), 'error');
+  });
+});
+libraryType.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryPlatform.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryAfter.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryBefore.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryCollectionFilter.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryFavoritesOnly.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryDuplicatesOnly.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+librarySearch.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+librarySort.addEventListener('change', () => { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); });
+libraryPagePreviousButton.addEventListener('click', () => {
+  libraryOffset = Math.max(0, libraryOffset - LIBRARY_PAGE_SIZE);
+  loadMediaLibrary().catch(() => {});
+});
+libraryPageNextButton.addEventListener('click', () => {
+  libraryOffset += LIBRARY_PAGE_SIZE;
+  loadMediaLibrary().catch(() => {});
+});
+librarySelectPageButton.addEventListener('click', () => {
+  const visible = [...libraryGridEl.querySelectorAll('[data-library-select]')];
+  const allSelected = visible.length > 0 && visible.every((checkbox) => librarySelectedIds.has(checkbox.dataset.libraryId));
+  if (allSelected) {
+    for (const checkbox of visible) {
+      librarySelectedIds.delete(checkbox.dataset.libraryId);
+      checkbox.checked = false;
+    }
+  } else {
+    let remaining = 100 - librarySelectedIds.size;
+    for (const checkbox of visible) {
+      if (librarySelectedIds.has(checkbox.dataset.libraryId)) {
+        checkbox.checked = true;
+        continue;
+      }
+      if (remaining > 0) {
+        librarySelectedIds.add(checkbox.dataset.libraryId);
+        checkbox.checked = true;
+        remaining -= 1;
+      } else {
+        checkbox.checked = false;
+      }
+    }
+    if (remaining === 0 && visible.some((checkbox) => !librarySelectedIds.has(checkbox.dataset.libraryId))) {
+      setMessage(libraryStatusEl, t('library.selectionLimit'), 'error');
+    }
+  }
+  updateLibrarySelectionControls();
+});
+libraryBulkFavoriteButton.addEventListener('click', () => runLibraryBulkAction('favorite', { favorite: true }));
+libraryBulkAddCollectionButton.addEventListener('click', () => {
+  if (libraryBulkCollection.value) runLibraryBulkAction('collection', { collectionId: libraryBulkCollection.value });
+});
+libraryBulkDeleteButton.addEventListener('click', () => runLibraryBulkAction('delete'));
+libraryBulkCollection.addEventListener('change', updateLibrarySelectionControls);
+libraryViewerCloseButton.addEventListener('click', () => libraryViewer.close());
+libraryViewer.addEventListener('click', (event) => {
+  if (event.target === libraryViewer) libraryViewer.close();
+});
+libraryViewer.addEventListener('close', () => {
+  libraryViewerContent.replaceChildren();
+});
+librarySearch.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { libraryOffset = 0; librarySelectedIds.clear(); updateLibrarySelectionControls(); loadMediaLibrary().catch(() => {}); }
+});
+libraryGridEl.addEventListener('click', handleLibraryAction);
+window.setInterval(() => {
+  if (document.querySelector('#tab-jobs')?.classList.contains('active')) {
+    loadJobs({ quiet: true }).catch(() => {});
+  }
+}, 5000);
 tabButtons.forEach((button) => {
   button.addEventListener('click', () => switchTab(button.dataset.tab));
 });

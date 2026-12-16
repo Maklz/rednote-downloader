@@ -1,0 +1,86 @@
+name: Docker Build Validation
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-and-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.hub.yaml config --quiet
+          docker compose -f compose.unraid.yaml config --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build container image (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+
+      - name: Build image for runtime smoke test
+        run: docker build --tag rednote-downloader:ci .
+
+      - name: Start container with persistent volume
+        run: |
+          docker volume create rednote-ci-data
+          docker run --detach --name rednote-ci --publish 127.0.0.1:3000:3000 \
+            --env REDNOTE_ADMIN_TOKEN=ci-only-test-token \
+            --env DOUYIN_INTERNAL_DOWNLOADER_ENABLED=false \
+            --volume rednote-ci-data:/data \
+            rednote-downloader:ci
+
+      - name: Verify health, authenticated backup API, and data persistence
+        run: |
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/healthz >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:3000/healthz >/dev/null
+          curl --fail --silent --request POST \
+            --header 'X-Admin-Token: ci-only-test-token' \
+            --header 'Content-Type: application/json' \
+            --data '{}' \
+            http://127.0.0.1:3000/api/backups > /tmp/backup-created.json
+          BACKUP_NAME="$(jq -r '.backup.fileName' /tmp/backup-created.json)"
+          test -n "$BACKUP_NAME" && test "$BACKUP_NAME" != "null"
+          docker stop rednote-ci
+          docker rm rednote-ci
+          docker run --detach --name rednote-ci --publish 127.0.0.1:3000:3000 \
+            --env REDNOTE_ADMIN_TOKEN=ci-only-test-token \
+            --env DOUYIN_INTERNAL_DOWNLOADER_ENABLED=false \
+            --volume rednote-ci-data:/data \
+            rednote-downloader:ci
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:3000/healthz >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail --silent --header 'X-Admin-Token: ci-only-test-token' \
+            http://127.0.0.1:3000/api/backups > /tmp/backups-after-restart.json
+          jq -e --arg name "$BACKUP_NAME" '.backups | any(.fileName == $name)' /tmp/backups-after-restart.json
+
+      - name: Clean up runtime smoke test
+        if: always()
+        run: |
+          docker rm --force rednote-ci 2>/dev/null || true
+          docker volume rm rednote-ci-data 2>/dev/null || true

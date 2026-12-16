@@ -57,9 +57,11 @@ test('agent integration endpoints and browser helper are not exposed', async (t)
 });
 
 test('GET /api/config no longer exposes agent integration config blocks', async (t) => {
-  const { origin } = await startTestApp(t);
+  const { origin } = await startTestApp(t, { adminToken: 'test-admin-token' });
 
-  const response = await fetch(`${origin}/api/config`);
+  const response = await fetch(`${origin}/api/config`, {
+    headers: { 'X-Admin-Token': 'test-admin-token' },
+  });
   assert.equal(response.status, 200);
   const data = await response.json();
 
@@ -94,22 +96,27 @@ test('admin endpoints reject a missing or wrong admin token', async (t) => {
   }
 });
 
-test('admin endpoints stay open when no admin token is configured', async (t) => {
+test('admin endpoints fail closed when no admin token is configured', async (t) => {
   const { origin } = await startTestApp(t, { adminToken: '' });
 
   const response = await fetch(`${origin}/api/config`);
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 401);
+  const data = await response.json();
+  assert.match(data.error, /REDNOTE_ADMIN_TOKEN/);
 });
 
 test('GET /api/diagnostics includes external Douyin downloader status', async (t) => {
   const { origin } = await startTestApp(t, {
+    adminToken: 'test-admin-token',
     env: {
       DOUYIN_DOWNLOADER_BASE_URL: 'http://127.0.0.1:8000',
       DOUYIN_COOKIE: 'douyin-env-cookie=1',
     },
   });
 
-  const response = await fetch(`${origin}/api/diagnostics`);
+  const response = await fetch(`${origin}/api/diagnostics`, {
+    headers: { 'X-Admin-Token': 'test-admin-token' },
+  });
   assert.equal(response.status, 200);
   const data = await response.json();
 
@@ -122,13 +129,16 @@ test('GET /api/diagnostics includes external Douyin downloader status', async (t
 
 test('GET /api/diagnostics treats bundled Douyin downloader mode as configured', async (t) => {
   const { origin } = await startTestApp(t, {
+    adminToken: 'test-admin-token',
     env: {
       DOWNLOAD_DIR: '/data/downloads',
       DOUYIN_INTERNAL_DOWNLOADER_ENABLED: 'true',
     },
   });
 
-  const response = await fetch(`${origin}/api/diagnostics`);
+  const response = await fetch(`${origin}/api/diagnostics`, {
+    headers: { 'X-Admin-Token': 'test-admin-token' },
+  });
   assert.equal(response.status, 200);
   const data = await response.json();
 
@@ -448,38 +458,31 @@ test('POST /api/resolve can submit Douyin external downloads without Node detail
   assert.equal(data.download.external.jobId, 'job-direct');
 });
 
-test('POST /api/resolve uses external Douyin downloader even without explicit download flag', async (t) => {
+test('POST /api/resolve uses metadata resolution for Douyin when download is not requested', async (t) => {
   let resolveCalled = false;
+  let externalDownloadCalled = false;
   const { origin } = await startTestApp(t, {
     env: {
       DOUYIN_DOWNLOADER_BASE_URL: 'http://127.0.0.1:8000',
-      DOUYIN_DOWNLOADER_POLL_INTERVAL_MS: '1',
-      DOUYIN_DOWNLOADER_TIMEOUT_MS: '1000',
     },
     dependencies: {
-      resolveNote: async () => {
+      resolveNote: async (input) => {
         resolveCalled = true;
-        throw new Error('Node Douyin detail API should not be called when external downloader is configured');
-      },
-      downloadDouyinViaExternalService: async ({ input }) => ({
-        outputDir: 'external:douyin-downloader:job-auto',
-        external: {
-          provider: 'jiji262/douyin-downloader',
-          jobId: 'job-auto',
-          status: 'success',
-        },
-        note: {
+        return {
           resolvedUrl: input,
-          noteId: 'job-auto',
-          title: 'Douyin external download',
-          description: '',
+          noteId: 'metadata-only',
+          title: 'Douyin metadata',
+          description: 'Metadata preview',
           type: 'video',
-          author: { nickname: '', userId: '' },
+          author: { nickname: 'Creator', userId: '123' },
           media: [],
-          warnings: ['Douyin media was downloaded by the external downloader; preview URLs are not returned by its REST API.'],
-        },
-        files: [],
-      }),
+          warnings: [],
+        };
+      },
+      downloadDouyinViaExternalService: async () => {
+        externalDownloadCalled = true;
+        throw new Error('External downloader must not run for metadata-only requests');
+      },
     },
   });
 
@@ -494,10 +497,11 @@ test('POST /api/resolve uses external Douyin downloader even without explicit do
   const data = await response.json();
 
   assert.equal(data.ok, true);
-  assert.equal(resolveCalled, false);
-  assert.equal(data.download.external.jobId, 'job-auto');
+  assert.equal(resolveCalled, true);
+  assert.equal(externalDownloadCalled, false);
+  assert.equal(data.note.noteId, 'metadata-only');
+  assert.equal(data.download, undefined);
 });
-
 test('GET /api/media can proxy an allowed local Douyin file', async (t) => {
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-local-media-test-'));
   const mediaPath = path.join(tmpDir, 'Downloaded', 'creator', 'video.mp4');
@@ -609,23 +613,26 @@ test('POST bodies survive a multi-byte character split across TCP chunks', async
   assert.ok(!JSON.stringify(data).includes('\uFFFD'), 'decoded without replacement characters');
 });
 
-test('POST aborts a request body over the size limit', async (t) => {
+test('POST returns HTTP 413 for a request body over the size limit', async (t) => {
   const { origin } = await startTestApp(t);
 
-  // readJsonBody destroys the socket as soon as the cap is passed, so the
-  // client sees the connection drop rather than an HTTP error response.
-  await assert.rejects(fetch(`${origin}/api/resolve`, {
+  const response = await fetch(`${origin}/api/resolve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ input: 'x'.repeat(1024 * 1024 + 64) }),
-  }));
+  });
+  assert.equal(response.status, 413);
+  const payload = await response.json();
+  assert.equal(payload.ok, false);
+  assert.match(payload.error, /too large|1 MiB/i);
 });
 
 test('CORS does not treat a forged X-Forwarded-Host as same origin', async (t) => {
-  const { origin } = await startTestApp(t);
+  const { origin } = await startTestApp(t, { adminToken: 'test-admin-token' });
 
   const forged = await fetch(`${origin}/api/config`, {
     headers: {
+      'X-Admin-Token': 'test-admin-token',
       Origin: 'https://evil.example',
       'X-Forwarded-Host': 'evil.example',
       'X-Forwarded-Proto': 'https',
@@ -638,16 +645,17 @@ test('CORS does not treat a forged X-Forwarded-Host as same origin', async (t) =
 
 test('CORS still allows the real same origin and configured extra origins', async (t) => {
   const { origin } = await startTestApp(t, {
+    adminToken: 'test-admin-token',
     corsAllowedOrigins: ['https://rednote.example'],
   });
 
   const sameOrigin = await fetch(`${origin}/api/config`, {
-    headers: { Origin: origin },
+    headers: { Origin: origin, 'X-Admin-Token': 'test-admin-token' },
   });
   assert.equal(sameOrigin.headers.get('access-control-allow-origin'), origin);
 
   const configured = await fetch(`${origin}/api/config`, {
-    headers: { Origin: 'https://rednote.example' },
+    headers: { Origin: 'https://rednote.example', 'X-Admin-Token': 'test-admin-token' },
   });
   assert.equal(configured.headers.get('access-control-allow-origin'), 'https://rednote.example');
 });

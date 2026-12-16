@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { access, copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 
 export const DEFAULT_APP_CONFIG = {
   telegram: {
@@ -256,9 +256,19 @@ export async function migrateLegacyDownloadEntries(downloadDir) {
   return moved;
 }
 
+async function securePrivateFile(filePath) {
+  // POSIX permissions are enforced in the Linux container. Windows uses host ACLs.
+  if (process.platform === 'win32') {
+    return;
+  }
+
+  await chmod(filePath, 0o600);
+}
+
 export async function loadAppConfig(configPath) {
   try {
     const content = await readFile(configPath, 'utf8');
+    await securePrivateFile(configPath);
     return sanitizeAppConfig(JSON.parse(content));
   } catch (error) {
     if (error && typeof error === 'object' && error.code === 'ENOENT') {
@@ -271,8 +281,9 @@ export async function loadAppConfig(configPath) {
 
 export async function saveAppConfig(configPath, config) {
   const normalized = sanitizeAppConfig(config);
-  await mkdir(path.dirname(configPath), { recursive: true });
-  await writeFile(configPath, `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
+  await mkdir(path.dirname(configPath), { recursive: true, mode: 0o700 });
+  await writeFile(configPath, `${JSON.stringify(normalized, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  await securePrivateFile(configPath);
   return normalized;
 }
 
@@ -335,6 +346,7 @@ function normalizePublishedNoteIds(value) {
 export async function loadAppState(statePath) {
   try {
     const content = await readFile(statePath, 'utf8');
+    await securePrivateFile(statePath);
     return sanitizeAppState(JSON.parse(content));
   } catch (error) {
     if (error && typeof error === 'object' && error.code === 'ENOENT') {
@@ -347,8 +359,9 @@ export async function loadAppState(statePath) {
 
 export async function saveAppState(statePath, state) {
   const normalized = sanitizeAppState(state);
-  await mkdir(path.dirname(statePath), { recursive: true });
-  await writeFile(statePath, `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
+  await mkdir(path.dirname(statePath), { recursive: true, mode: 0o700 });
+  await writeFile(statePath, `${JSON.stringify(normalized, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  await securePrivateFile(statePath);
   return normalized;
 }
 

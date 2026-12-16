@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
@@ -474,7 +474,7 @@ test('fetchMediaResponse does not mistake a 304 for a redirect', async () => {
   }
 });
 
-test('fetchMediaResponse only applies timeout until headers arrive', async () => {
+test('fetchMediaResponse keeps its timeout active while the response body is being read', async () => {
   const originalFetch = global.fetch;
   let capturedSignal;
 
@@ -485,7 +485,9 @@ test('fetchMediaResponse only applies timeout until headers arrive', async () =>
       new ReadableStream({
         start(controller) {
           controller.enqueue(new Uint8Array([1, 2, 3]));
-          setTimeout(() => controller.close(), 25);
+          capturedSignal.addEventListener('abort', () => {
+            controller.error(new Error('media body aborted'));
+          }, { once: true });
         },
       }),
       {
@@ -497,16 +499,16 @@ test('fetchMediaResponse only applies timeout until headers arrive', async () =>
     );
   };
 
+  const keepAlive = setTimeout(() => {}, 100);
   try {
     const result = await fetchMediaResponse('https://ci.xiaohongshu.com/demo.jpg', {
       timeoutMs: 10,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 25));
-
-    assert.equal(capturedSignal.aborted, false);
-    assert.equal((await result.response.arrayBuffer()).byteLength, 3);
+    await assert.rejects(result.response.arrayBuffer(), /media body aborted/);
+    assert.equal(capturedSignal.aborted, true);
   } finally {
+    clearTimeout(keepAlive);
     global.fetch = originalFetch;
   }
 });
@@ -561,6 +563,76 @@ test('downloadMedia falls back to alternate media urls when the primary url fail
     assert.match(result.files[0].fileName, /^这是一个用于测试服务端下载命名的帖子文案\.mp4$/);
   } finally {
     global.fetch = originalFetch;
+  }
+});
+
+test('downloadMedia stops streams that exceed the configured per-file size limit', async () => {
+  const originalFetch = global.fetch;
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-download-size-limit-'));
+
+  global.fetch = async () => new Response(new Uint8Array([1, 2, 3, 4, 5]), {
+    status: 200,
+    headers: {
+      'Content-Type': 'video/mp4',
+    },
+  });
+
+  try {
+    await assert.rejects(
+      downloadMedia(
+        [{
+          index: 1,
+          type: 'video',
+          url: 'https://video.twimg.com/demo/oversized.mp4',
+        }],
+        'Size limit test',
+        'note-size-limit',
+        tempDir,
+        {
+          noteDescription: 'size-limit-test',
+          maxBytes: 3,
+          retryCount: 0,
+        },
+      ),
+      /exceeds configured maximum size of 3 bytes/,
+    );
+
+    const outputDir = path.join(tempDir, 'size-limit-test_note-size-limit');
+    assert.deepEqual(await readdir(outputDir), []);
+  } finally {
+    global.fetch = originalFetch;
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('downloadMedia rejects oversized Content-Length before writing a file', async () => {
+  const originalFetch = global.fetch;
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'rednote-download-declared-size-'));
+
+  global.fetch = async () => new Response(new Uint8Array([1, 2, 3, 4, 5]), {
+    status: 200,
+    headers: {
+      'Content-Length': '5',
+      'Content-Type': 'video/mp4',
+    },
+  });
+
+  try {
+    await assert.rejects(
+      downloadMedia(
+        [{ index: 1, type: 'video', url: 'https://video.twimg.com/demo/declared-oversized.mp4' }],
+        'Declared size limit',
+        'note-declared-size',
+        tempDir,
+        { noteDescription: 'declared-size-test', maxBytes: 3, retryCount: 0 },
+      ),
+      /exceeds configured maximum size of 3 bytes/,
+    );
+    const outputDir = path.join(tempDir, 'declared-size-test_note-declared-size');
+    assert.deepEqual(await readdir(outputDir), []);
+  } finally {
+    global.fetch = originalFetch;
+    await rm(tempDir, { recursive: true, force: true });
   }
 });
 

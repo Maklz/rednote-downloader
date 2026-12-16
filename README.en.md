@@ -25,10 +25,14 @@ Starting with `v0.2.23`, the Docker image bundles the REST mode of `jiji262/douy
 
 ## Quick Start
 
+For Docker deployments, copy `.env.example` to `.env` and set a unique `REDNOTE_ADMIN_TOKEN` before starting. Administrative endpoints, including `/api/jobs`, fail closed when the token is missing; the web UI prompts for it when protected settings are opened. Telegram requires `TELEGRAM_ALLOWED_CHAT_IDS` and stays disabled until an allowlist is configured. Never commit your real `.env` file.
+
 ```bash
-npm test
-npm start
+cp .env.example .env
+docker compose up -d
 ```
+
+For local Node.js development, set `REDNOTE_ADMIN_TOKEN` in the process environment before running `npm start`.
 
 Open:
 
@@ -36,11 +40,34 @@ Open:
 http://127.0.0.1:3000/
 ```
 
-Docker Hub:
+GitHub Container Registry (GHCR): the publish workflow builds `ghcr.io/maklz/rednote-downloader` from `main` and version tags. After the first publish, set the package visibility to **Public** in GitHub Packages if you want to pull without authenticating. Then run:
 
 ```bash
+docker compose -f compose.hub.yaml pull
 docker compose -f compose.hub.yaml up -d
 ```
+
+## Safe Updates and Data Persistence
+
+All container state must live under the host directory mounted at `/data`. The Compose examples use `./data` by default; the Unraid example uses `/mnt/user/appdata/rednote`. Keep this mapping unchanged between updates unless you deliberately migrate the data.
+
+Before an update:
+1. Create a media-library index backup in **Media Library → Maintenance & backups**.
+2. Pause new downloads while replacing the container.
+3. Back up the entire host directory mounted at `/data` to a separate location, including `downloads`, `config`, and `config/backups`. API backups cover only the media-library index and metadata and live on the same volume; they are not an off-host backup.
+
+Update a GHCR Compose deployment:
+
+```bash
+docker compose -f compose.hub.yaml pull
+docker compose -f compose.hub.yaml up -d
+docker compose -f compose.hub.yaml ps
+docker compose -f compose.hub.yaml logs --tail=100 rednote-downloader
+```
+
+For Unraid, use `compose.unraid.yaml` instead. Do not run `docker compose down -v`, remove the named/bind volume, or clear the appdata directory during a routine update. After startup, check `http://127.0.0.1:3000/healthz`, open the Library, and confirm that existing files and metadata are still present. Docker HEALTHCHECK performs the endpoint probe automatically inside the container.
+
+**Important:** built-in media-library backups do not include original photos/videos, cookies, Telegram credentials, application settings, or queued jobs. Full recovery after disk or volume loss requires an off-host backup of the complete persistent `/data` directory.
 
 ## Bundled Douyin Downloader
 
@@ -77,6 +104,64 @@ DOUYIN_DOWNLOADER_BASE_URL=http://host.docker.internal:8000
 DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 ```
 
+## Persistent Media Jobs
+
+All `/api/jobs` endpoints require the `X-Admin-Token` header.
+
+- `POST /api/jobs`: enqueue one supported media URL/share text (exactly one URL per job). JSON body: `{ "input": "https://...", "download": true }`. Returns HTTP `202` and a job ID.
+- `GET /api/jobs`: list job history and queue statistics; supports `status=queued|running|completed|failed|cancelled` and `limit` query parameters.
+- `GET /api/jobs/{id}`: inspect one job.
+- `DELETE /api/jobs/{id}`: cancel a job that has not started. Running jobs are not forcefully interrupted.
+- `POST /api/jobs/{id}/retry`: create a new job from a failed or cancelled job's original payload.
+
+The web UI includes a Queue tab with live status polling, history filters, queue counters, cancellation, and retry actions.
+
+Job states are `queued`, `running`, `completed`, `failed`, and `cancelled`. The queue runs up to two jobs concurrently by default. Records are stored at `/data/config/jobs.json`; queued and interrupted jobs are recovered after a container restart. The default history limit is 500 records.
+
+## Platform Registry and Source Metadata
+
+Platform identification is centralized in `src/platform-registry.js` instead of being duplicated across server code. The registry currently includes RedNote (`xhs`), X (`x`) and Douyin (`douyin`); matching supports each registered domain and its subdomains, while unknown hosts remain `unknown`. A shared metadata normalizer provides stable platform ID, source URL, title, description, post ID, media type and author fields. This is an extension foundation, not a claim that unintegrated platforms can already be downloaded.
+
+## Automated Maintenance
+
+The service runs a bounded maintenance pass at startup and then on a daily interval by default. It removes only generated thumbnail-cache JPEGs older than the configured cache TTL and recognized FFmpeg temporary files older than the temporary-file TTL. It never deletes downloaded media or user files.
+
+The same pass checks indexed media paths against their configured roots, canonical paths, file type, size and modification time. If stale entries are found, it invalidates the cached index so the next Library request rebuilds it; it does not delete media files. Roots that are temporarily unavailable are reported separately and are not treated as deleted content.
+
+- `POST /api/maintenance/run` — run an authenticated maintenance pass immediately.
+- `MAINTENANCE_INTERVAL_MS` — interval in milliseconds (default 86400000 / 24 hours).
+- `THUMBNAIL_CACHE_TTL_MS` — generated thumbnail retention (default 30 days).
+- `TEMPORARY_FILE_TTL_MS` — temporary-file retention (default 1 hour).
+
+## Media Library Backups
+
+The authenticated backup API protects the media-library index and user metadata (collections, favorites, and item-to-collection assignments). It does not copy downloaded media binaries, application configuration, Telegram credentials, cookies, or queued job payloads. Back up the persistent `/data` volume separately to preserve original media files.
+
+- `GET /api/backups` — list retained backup files.
+- `POST /api/backups` — create an integrity-checked backup.
+- `POST /api/backups/verify` with `{"fileName":"..."}` — verify its SHA-256 checksum and schema.
+- `POST /api/backups/restore` with `{"fileName":"...","confirm":true}` — restore a verified snapshot.
+
+Backups are stored under `/data/config/backups` by default. Configure `BACKUP_DIR` to change the location and `BACKUP_MAX_COUNT` to change retention (default 20, maximum 100). Restore replaces the library index and metadata; it does not delete or move media files.
+
+In the **Media Library → Maintenance & backups** panel, the web UI can create a backup, verify its checksum, restore a selected snapshot (with explicit confirmation), and run maintenance on demand. All operations require administrator authentication.
+
+## Personal Media Library
+
+The web UI includes a Library tab for browsing media already stored on the server. It scans the configured download directory and the external Douyin output directory without moving or copying files.
+
+The media index and user metadata are persisted in `/data/config/media-library.json` by default (override with `MEDIA_LIBRARY_STORE_PATH`). Opening the Library tab reuses the saved index; use Refresh Library to rescan the configured folders. Changed or missing files are checked against the cached file metadata before being shown.
+
+The authenticated endpoints require `X-Admin-Token`:
+- `GET /api/library`: list indexed media. Add `refresh=1` to rebuild the filesystem index. Add `favorites=1`, `duplicates=1`, or `collection=<id>` to filter saved metadata. Supports `q` (filename/path/author/source search), `type=image|video`, `platform=xhs|x|douyin|unknown`, date bounds `after=YYYY-MM-DD` / `before=YYYY-MM-DD`, and `limit`, `offset`, `sort=modifiedAt|name|size`, `order=asc|desc` (the UI loads 48 records per page; API limit is capped at 100). Scans are capped at 5,000 indexed media files / 20,000 inspected files.
+- `GET /api/library/collections`, `POST /api/library/collections`, `DELETE /api/library/collections/{id}`: list, create, and delete collections.
+- `PATCH /api/library/items/{id}`: update an item's `favorite` boolean and `collectionIds` array.
+- `GET /api/library/thumbnail?id=<media-id>`: generate or return a cached JPEG preview for an indexed video. Requires FFmpeg; the Docker image includes it.
+- `POST /api/library/bulk`: apply `favorite`, `collection`, or `delete` to 1–100 indexed media IDs. Bulk deletion validates every selected file before deleting any of them.
+- `POST /api/library/delete`: delete a regular file by its configured root ID (`downloads` or `douyin`) and relative path. The server resolves and validates the target against the selected root; paths outside the media roots and symbolic links are rejected.
+
+The library indexes common image and video extensions, shows previews, file size, modification time, author and source platform when available, and links files to a source job when that job's output directory is known. Favorites and collections are stored separately from media files and survive restarts. Refresh computes SHA-256 for files up to 256 MiB and detects exact duplicates; larger files remain indexed but are excluded from hashing. Unchanged files reuse their saved hash. The Library UI includes a full-size image/video viewer, server-generated video thumbnails, sorting, pagination, multi-select (up to 100 items per bulk action), bulk favorites, bulk collection assignment and bulk deletion. Video thumbnail JPEGs are cached under `/data/config/media-thumbnails` by default (override with `MEDIA_THUMBNAIL_DIR`) and are regenerated when the source size or modification time changes. Docker installs FFmpeg; local deployments need FFmpeg on `PATH` or can set `FFMPEG_PATH`. Local video previews support HTTP byte ranges for seeking.
+
 ## Environment Variables
 
 - `HOST`: bind address, default `0.0.0.0` in Docker.
@@ -97,7 +182,7 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 - `DOUYIN_DOWNLOADER_POLL_INTERVAL_MS`: optional external job poll interval, default 1500ms.
 - `TELEGRAM_ENABLED`: optional; set to `false` / `0` to disable the Telegram polling bot.
 - `TELEGRAM_BOT_TOKEN`: optional Telegram bot token.
-- `TELEGRAM_ALLOWED_CHAT_IDS`: optional allowlist of chat ids.
+- `TELEGRAM_ALLOWED_CHAT_IDS`: required to enable the Telegram bot; comma-separated allowlisted chat IDs. The bot stays disabled when empty.
 - `TELEGRAM_DELIVERY_MODE`: `document` or `preview`.
 - `TELEGRAM_TARGET_CHAT_ID`: optional channel or chat to publish to. When set, the
   bot posts only the images and videos there -- no title, no description, no link --
@@ -114,7 +199,16 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
   rewrites the caption of the last publication in place, without re-uploading its
   media. The bot must be an
   administrator of the channel.
-- `REDNOTE_ADMIN_TOKEN`: optional admin token required by protected management endpoints.
+- `REDNOTE_ADMIN_TOKEN`: required for administrative endpoints. When unset, `/api/config`, `/api/telegram/status`, `/api/diagnostics`, `/api/jobs`, and `/api/library` reject access. The UI prompts for the token and stores it only for the current browser session.
+- `RESOLVE_REQUEST_CONCURRENCY`: optional maximum number of simultaneous `/api/resolve` requests, default `4`; excess requests receive HTTP `429` with `Retry-After: 2`.
+- `MAX_MEDIA_FILE_BYTES`: optional maximum size of one downloaded media file, default `1073741824` bytes (1 GiB). The limit is enforced both from `Content-Length` and while streaming when the size is unknown.
+- `JOB_QUEUE_CONCURRENCY`: optional maximum number of concurrently processed persistent jobs, default `2`.
+- `JOB_HISTORY_LIMIT`: optional maximum number of job records to retain, default `500`.
+- `JOB_STORE_PATH`: optional path to the persistent job JSON file, default `/data/config/jobs.json`.
+- `MEDIA_LIBRARY_STORE_PATH`: optional path to the persistent media index and metadata JSON file, default `/data/config/media-library.json`.
+- `MEDIA_THUMBNAIL_DIR`: optional persistent cache directory for generated video thumbnails, default `/data/config/media-thumbnails`.
+- `FFMPEG_PATH`: optional FFmpeg executable path, default `ffmpeg`.
+- `BATCH_RESOLVE_CONCURRENCY`: optional maximum number of items resolved concurrently inside one batch, default `3`.
 - `CORS_ALLOWED_ORIGINS`: optional comma-separated list of extra allowed origins.
   Behind a reverse proxy the public origin must be listed here: `X-Forwarded-Host`
   and `X-Forwarded-Proto` are ignored when deciding whether a request is same-origin,
@@ -123,5 +217,5 @@ DOUYIN_DOWNLOADER_OUTPUT_DIR=/path/to/douyin-downloader/Downloaded
 ## Documentation
 
 - Full Chinese documentation: [README.md](README.md)
-- Docker Hub deployment guide: [DOCKER_HUB_README.en.md](DOCKER_HUB_README.en.md)
-- Releases: [GitHub Releases](https://github.com/icekale/rednote-downloader/releases)
+- Container registry deployment guide: [DOCKER_HUB_README.en.md](DOCKER_HUB_README.en.md)
+- Releases: [GitHub Releases](https://github.com/Maklz/rednote-downloader/releases)
