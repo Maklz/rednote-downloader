@@ -462,8 +462,8 @@ test('media library lists supported files and safely deletes only files inside i
   assert.equal(listed.json.stats.images, 2);
   assert.equal(listed.json.stats.videos, 1);
   assert.equal(listed.json.stats.duplicateGroups, 1);
-  assert.ok(listed.json.files.some((file) => file.name === 'cover.jpg'));
-  assert.ok(listed.json.files.some((file) => file.name === 'cover-copy.jpg'));
+  assert.ok(listed.json.files.some((file) => file.name === 'cover.jpg' && file.relativePath === 'creator/cover.jpg'));
+  assert.ok(listed.json.files.some((file) => file.name === 'cover-copy.jpg' && file.relativePath === 'creator/cover-copy.jpg'));
   assert.ok(listed.json.files.some((file) => file.name === 'clip.mp4'));
 
   const filtered = await requestJson(`${origin}/api/library?type=image&q=cover.jpg`, { headers });
