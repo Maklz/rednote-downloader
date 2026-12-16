@@ -150,7 +150,7 @@ npm --version
 管理 API（包括 Queue、Library、备份和维护操作）必须设置独立的 `REDNOTE_ADMIN_TOKEN`。建议将下载文件、配置和索引放在项目目录之外，避免误提交：
 
 ```powershell
-$env:REDNOTE_ADMIN_TOKEN = "替替换为长随机字符串"
+$env:REDNOTE_ADMIN_TOKEN = "替换为长随机字符串"
 $env:DOWNLOAD_DIR = "$env:USERPROFILE\RedNoteMedia\downloads"
 $env:APP_CONFIG_PATH = "$env:USERPROFILE\RedNoteMedia\config\app-config.json"
 $env:APP_STATE_PATH = "$env:USERPROFILE\RedNoteMedia\config\app-state.json"
