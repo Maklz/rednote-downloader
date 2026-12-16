@@ -22,8 +22,8 @@ try {
     Stop-WithError "Could not read the Node.js version: $nodeVersionText"
 }
 
-if ($nodeVersion.Major -lt 20) {
-    Stop-WithError "Node.js 20 or newer is required. Detected: v$nodeVersionText"
+if ($nodeVersion.Major -notin @(20, 22, 24)) {
+    Stop-WithError "Use a tested Node.js release: 20, 22, or 24. Detected: v$nodeVersionText"
 }
 
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
