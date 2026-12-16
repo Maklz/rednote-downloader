@@ -1231,8 +1231,17 @@ export async function createRednoteApp(options = {}) {
     const rootId = typeof body?.root === 'string' ? body.root : '';
     const relativePath = typeof body?.path === 'string' ? body.path : '';
     const root = getMediaLibraryRoots().find((entry) => entry.id === rootId);
-    if (!root || !relativePath || path.isAbsolute(relativePath)) {
+    if (!root || !relativePath || relativePath.length > 4096 || path.isAbsolute(relativePath)) {
       sendJson(request, response, 400, { ok: false, error: 'A valid library root and relative file path are required.' });
+      return;
+    }
+
+    await mediaLibraryStore.load();
+    const indexed = mediaLibraryStore.snapshot().files.find((file) => (
+      file.root === rootId && file.relativePath === relativePath
+    ));
+    if (!indexed) {
+      sendJson(request, response, 404, { ok: false, error: 'Only files currently indexed in the media library can be deleted.' });
       return;
     }
 
@@ -1244,12 +1253,17 @@ export async function createRednoteApp(options = {}) {
     }
 
     const [canonicalTarget, targetStat] = await Promise.all([realpath(candidate), lstat(candidate)]);
-    if (!isPathInside(canonicalTarget, canonicalRoot) || !targetStat.isFile() || targetStat.isSymbolicLink()) {
-      sendJson(request, response, 400, { ok: false, error: 'Only regular files inside the media library can be deleted.' });
+    if (!isPathInside(canonicalTarget, canonicalRoot)
+      || !targetStat.isFile()
+      || targetStat.isSymbolicLink()
+      || targetStat.size !== indexed.size
+      || targetStat.mtime.toISOString() !== indexed.modifiedAt) {
+      sendJson(request, response, 409, { ok: false, error: 'The selected media file changed. Refresh the library before deleting.' });
       return;
     }
 
-    await unlink(candidate);
+    // Delete the canonical path that was validated, not the user-supplied path.
+    await unlink(canonicalTarget);
     await mediaLibraryStore.invalidateIndex();
     sendJson(request, response, 200, { ok: true, deleted: relativePath });
   }
